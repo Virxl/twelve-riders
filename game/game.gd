@@ -31,7 +31,7 @@ var me := {name = "", company = "", role = 0, skin = 1, hair = 1, tint = 1, hat 
 var made := false                   # you have made yourself
 var shifts_worked := 0
 var met: Array[String] = []         # the steps of the first hours you have done
-var settings := {size = 1, fps = 30, motion = true, top = true, screen = -1, folded = false, strip = false, full = false, win_fps = 60, win_w = 0, win_h = 0, maxed = false, volume = 100, music_vol = 100, sound_vol = 100, updates = true, mute = false, click_sound = true, hush = true, ui = 1, shake = true, floats = true, notes = true, short = true, daytime = true, weather = true}
+var settings := {size = 1, fps = 30, motion = true, top = true, screen = -1, folded = false, strip = false, full = false, win_fps = 60, win_w = 0, win_h = 0, maxed = false, volume = 100, music_vol = 100, sound_vol = 100, updates = true, rules = false, turn = 0, buzz = true, mute = false, click_sound = true, hush = true, ui = 1, shake = true, floats = true, notes = true, short = true, daytime = true, weather = true}
 
 
 # what sits on top of the yard: see play/feature.gd

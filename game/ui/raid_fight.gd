@@ -9,10 +9,36 @@ var skill: RaidBits.Skill; var mark: RaidBits.Spot; var opened: Label; var side:
 
 func _init(r: Raid, p: Panels, room: Vector2, less: bool, fresh: bool) -> void:
 	raid = r; panels = p; small = less; var gap := 12 if not small else 8; add_theme_constant_override("separation", gap); var n := raid.target(); var low := clampf(floorf(room.y * 0.30), 164.0 if small else 196.0, 236.0); var bar := 28.0 if not small else 24.0
+	if Phone.tall_: _upright(room, n, fresh); return
 	hero = RaidBits.Hero.new(raid, n, Vector2(room.x, room.y - low - gap), 0.0, bar + 40.0, RaidBits.people(raid)); add_child(hero); hero.weakness(raid, n); opened = hero.line(RaidBits.Sign.new("shield", 22.0, Pal.EMBER), " ", Pal.EMBER); RaidPanel.kept(raid, hero); hero.plate(); hero.pic.wild = true; hero.pic.steady = not raid.game.settings.shake; hero.pic.put(1.0); hero.mouse_filter = MOUSE_FILTER_STOP; hero.gui_input.connect(_on_boss)
 	health = RaidBits.Health.new(bar); health.moves = raid.game.settings.motion; hero.band.add_child(health); health.set_anchors_and_offsets_preset(PRESET_TOP_WIDE); health.offset_top = 6; health.offset_bottom = 6 + health.custom_minimum_size.y
 	var h := Kit.row(gap); h.custom_minimum_size.y = low; add_child(h); _attack(h); _damage(h, n); if raid.state().members.size() > 1: _ranks(h, low)
 	_live(true); panels.live.append(_live); if fresh: _begin()
+	if raid.state().spot(raid.guild().link.me): hero.ready.connect(func() -> void: await get_tree().process_frame; await get_tree().process_frame; if is_inside_tree() and raid.phase() == "fight": _mark(), CONNECT_ONE_SHOT)
+
+
+## Keep the target and both attacks within reach while the damage list scrolls.
+func _upright(room: Vector2, n: int, fresh: bool) -> void:
+	add_theme_constant_override("separation", 7); size_flags_vertical = SIZE_EXPAND_FILL
+	var broad := room.x >= 640; var high := clampf(room.y - 530, 150, 300) if not broad else clampf(room.y - 480, 150, 560)
+	hero = RaidBits.Hero.new(raid, n, Vector2(room.x, high), 0, 0, RaidBits.people(raid)); add_child(hero)
+	hero.weakness(raid, n); opened = hero.line(RaidBits.Sign.new("shield", 20, Pal.EMBER), " ", Pal.EMBER); hero.plate()
+	hero.pic.wild = true; hero.pic.steady = not raid.game.settings.shake; hero.pic.put(1.0)
+	hero.mouse_filter = MOUSE_FILTER_STOP; hero.gui_input.connect(_on_boss)
+	health = RaidBits.Health.new(28); health.moves = raid.game.settings.motion; add_child(health)
+	var list := Kit.col(8); var scroll := panels._scroll(list, 0); scroll.size_flags_vertical = SIZE_EXPAND_FILL; add_child(scroll)
+	if raid.role() != int(raid.game.me.role): list.add_child(Kit.wrap(u.role_kept, 15, Pal.MUTED))
+	var boards: Control = list; if broad: boards = Kit.row(10); list.add_child(boards)        # a tablet has room for both beside each other
+	_damage(boards, n)
+	for b in links: b.custom_minimum_size.y = 44
+	if raid.state().members.size() > 1: _ranks(boards, 162 if not broad else 230)
+	go_on = PageBits.centred(Kit.text("", 14, Pal.MUTED)); add_child(go_on)
+	var row := Kit.row(10); add_child(row); left = Kit.text("", 15, Pal.CREAM, "bold"); row.add_child(left)
+	pips = RaidBits.Pips.new(14); row.add_child(pips); next = Kit.text("", 15, Pal.MUTED); row.add_child(next)
+	var two := Kit.row(10); add_child(two); hit = RaidBits.Hit.new(64); hit.size_flags_stretch_ratio = 1.55; hit.act.connect(_strike); two.add_child(hit)
+	skill = RaidBits.Skill.new(64); skill.act.connect(_strike.bind("skill")); two.add_child(skill)
+	_live(true); panels.live.append(_live)
+	if fresh: _begin()
 	if raid.state().spot(raid.guild().link.me): hero.ready.connect(func() -> void: await get_tree().process_frame; await get_tree().process_frame; if is_inside_tree() and raid.phase() == "fight": _mark(), CONNECT_ONE_SHOT)
 
 
@@ -47,7 +73,9 @@ func _shown(dealt: float, lucky: bool, how := "", role := 0) -> void:
 func _mark() -> void:
 	if is_instance_valid(mark): mark.queue_free()
 	if not raid.skills(): return
-	mark = RaidBits.Spot.new(raid.game.settings.motion); mark.pressed.connect(_strike.bind("spot")); hero.add_child(mark); mark.position = (hero.pic.body() - mark.size / 2).clamp(Vector2.ZERO, (hero.size - Vector2(0, hero.pic.foot) - mark.size).max(Vector2.ZERO))
+	mark = RaidBits.Spot.new(raid.game.settings.motion)
+	if Phone.tall_: mark.custom_minimum_size = Vector2(64, 64); mark.size = mark.custom_minimum_size; mark.pivot_offset = mark.size / 2
+	mark.pressed.connect(_strike.bind("spot")); hero.add_child(mark); mark.position = (hero.pic.body() - mark.size / 2).clamp(Vector2.ZERO, (hero.size - Vector2(0, hero.pic.foot) - mark.size).max(Vector2.ZERO))
 
 
 # ---- what your damage is made of
@@ -86,7 +114,8 @@ func _live_ranks(g: GuildState, first: bool) -> void:
 func _process(d: float) -> void: waits += d; if waits > 0.2: waits = 0.0; _clock()
 func _clock() -> void:
 	if raid.phase() != "fight": return
-	var n := raid.hits(); var most := raid.hits_most(); var wait_ := raid.next_hit(); var share := 1.0 - wait_ / float(GuildState.num.hit_every) if n < most else 0.0; var can := raid.skills(); skill.visible = can; for i in side.get_parent().get_child_count(): (side.get_parent().get_child(i) as Control).size_flags_stretch_ratio = [1.3, 1.08, 0.82][i] if can else 1.0
+	var n := raid.hits(); var most := raid.hits_most(); var wait_ := raid.next_hit(); var share := 1.0 - wait_ / float(GuildState.num.hit_every) if n < most else 0.0; var can := raid.skills(); skill.visible = can
+	if side: for i in side.get_parent().get_child_count(): (side.get_parent().get_child(i) as Control).size_flags_stretch_ratio = [1.3, 1.08, 0.82][i] if can else 1.0
 	skill.put(raid.role(), raid.skill_ready(), raid.charge(), int(GuildState.num.skill_every), raid.game.settings.motion); if is_instance_valid(mark): mark.visible = raid.ready()
 	var open := raid.state().opened(); opened.get_parent().visible = open > 0; if open > 0: RaidBits.say(opened, u.open_one % int(GuildState.num.open_more) if open == 1 else u.open % [open, int(GuildState.num.open_more)])
 	var can_hit := raid.ready(); hit.put(can_hit, u.hit_for % Kit.num(raid.damage_now()) if can_hit else GuildState.data.why.no_connection if n > 0 else u.hits_none % Game.span(ceilf(wait_)), share if n < 1 else 0.0, raid.game.settings.motion); pips.put(n, most, share)

@@ -24,7 +24,8 @@ func _ready() -> void:
 	if a.has("event"): var fe: Festival = g.feature("festival"); for i in 8: if Festival.event_of(fe.slot_of(g.now()) + i).id == a.event: g.skip += Festival.start_of(fe.slot_of(g.now()) + i) - g.now() + 40000.0 if i > 0 else 0.0; g.visit(); fe.shifts(6); fe._count("click", 999); break
 	if a.has("tab"): GoalsPanel.tab = int(a.tab)        # which tab of the page Goals
 	if a.has("mastery"): r.rank = 6; g.yard_high = maxi(g.yard_high, 15); g.boosts(); (g.feature("improve") as Improve).learn(float(a.mastery) * 1440.0); (g.feature("improve") as Improve)._star(); g.boosts()        # so many days of it
-	g.save(); (load("res://main.gd") as GDScript).set("inside", true); var main: Node = load("res://main.tscn").instantiate(); add_child(main); await wait(1.4)
+	g.save(); if a.has("rules"): OnlineGuild.address = "ws://127.0.0.1:9"
+	(load("res://main.gd") as GDScript).set("inside", true); var main: Node = load("res://main.tscn").instantiate(); add_child(main); await wait(1.4)
 	for p: String in str(a.get("pages", "yard,raid,gear,company,team,goals,settings")).split(","):
 		main._go(p) if p != "festival" else main.panels.open(p); if a.has("card"): await wait(0.6); main.panels.shop.point(a.card)
 		await wait(float(a.get("wait", "0.7"))); var f := "user://shot6_%s.png" % p; await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(f); print("SHOT ", ProjectSettings.globalize_path(f))

@@ -79,6 +79,13 @@
 		"things": [["food", "food"], ["potion", "potions"], ["shield", "shields"]],
 		"goals": {"quest": "quests", "donate": "donations", "click": "clicks", "supply": "supplies", "upgrade": "upgrades", "hit": "attacks", "craft": "crafting", "goal": "own goals"}
 	},
+	"rules": {"title": "Guild rules", "line": "Everyone in a guild is a real person. These rules are for the chat, names and all guild texts.", "yes": "I agree", "all": "Read more", "list": [
+		"Be respectful. No insults, hate, threats or bullying.",
+		"No sexual content. Anything that harms children is removed and reported to the authorities.",
+		"No spam, advertising or scams.",
+		"Don't share private details, your own or anyone else's.",
+		"Guilds are for players aged 16 and over.",
+		"You can report and block players. Whoever breaks the rules can be muted or banned."]},
 	"why": {
 		"unknown": "That didn't work.", "offline": "You need a connection to the guild server.", "no_connection": "No connection to the guild server.", "wait": "One moment…", "no_player": "No player has that name.", "many_players": "Several players have that name. Ask the player to request to join your guild.", "has_clan": "That player is already in a guild.", "asked_many": "You have asked 5 guilds already.", "moved": "You have already moved a guild online.", "busy": "The guild server is full right now. Try again later.", "key": "The guild server does not accept this character.", "banned": "This character is blocked from online guilds.", "version": "Update the game to play with your guild.", "elsewhere": "This character is being played on another PC.", "too_fast": "Too many requests. Try again in a minute.", "not_member": "You are not in this guild.", "already": "You are already in a guild.", "already_in": "That player is already in the guild.", "ask_first": "You have to ask to join this guild.", "closed": "This guild only takes players it has invited.", "barred": "You were removed from this guild. You can join it again after a day, or if they invite you.",
 		"no_room": "The guild is full.", "rank": "Only the leader or an officer can do that.", "not_there": "That isn't here any more.", "no_name": "Enter a name.", "full": "That is full.", "raid_on": "There is a raid already.", "this_week": "The guild can start one raid each week.", "locked": "Your guild's level is too low.", "no_raid": "There is no raid right now.", "no_hits": "You have no attacks left.",

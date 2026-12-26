@@ -172,3 +172,21 @@ class Homecoming extends Control:
 			while x <= z.x + 12.0: var h := absf(fposmod(x / 88.0 + 0.3, 2.0) - 1.0) * 0.8 + 0.25 * sin(x * 0.051) if layer == 0 else 0.62 + 0.38 * sin(x * (0.013 + 0.006 * layer) + layer * 2.0); v.append(Vector2(x, g - top * maxf(h, 0.03))); x += 8.0
 			v.append(Vector2(z.x + 12.0, g)); draw_colored_polygon(v, c)
 		draw_rect(Rect2(0, g, z.x, z.y - g), Color("6fb05c")); draw_rect(Rect2(0, g, z.x, 2), Color("a9d977"))
+
+
+## A row of tabs or chips that is wider than a phone held upright: a finger pulls it sideways, and its end fades where there is more.
+class Strip extends ScrollContainer:
+	var row: Container; var over := Control.new(); var back := Pal.PAGE
+	func _init(of: Container, bg := Pal.PAGE) -> void:
+		row = of; back = bg; vertical_scroll_mode = SCROLL_MODE_DISABLED; horizontal_scroll_mode = SCROLL_MODE_SHOW_NEVER; size_flags_horizontal = SIZE_EXPAND_FILL; add_child(of); over.mouse_filter = MOUSE_FILTER_IGNORE; add_child(over, false, Node.INTERNAL_MODE_BACK); over.top_level = false; over.draw.connect(_edge); get_h_scroll_bar().value_changed.connect(func(_v: float) -> void: over.queue_redraw())
+	func _notification(what: int) -> void: if what == NOTIFICATION_SORT_CHILDREN: over.position = Vector2.ZERO; over.size = size; over.queue_redraw()
+	func _edge() -> void:
+		var b := get_h_scroll_bar(); var none := Color(back, 0.0); var h := size.y; var w := size.x
+		if b.value < b.max_value - b.page - 2.0: over.draw_polygon(PackedVector2Array([Vector2(w - 34, 0), Vector2(w, 0), Vector2(w, h), Vector2(w - 34, h)]), PackedColorArray([none, back, back, none]))
+		if b.value > 2.0: over.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(34, 0), Vector2(34, h), Vector2(0, h)]), PackedColorArray([back, none, none, back]))
+	## Bring this one into sight, with a bit of its neighbour.
+	func see(c: Control) -> void:
+		for i in 2: if is_inside_tree(): await get_tree().process_frame
+		if not is_instance_valid(c) or not is_inside_tree() or not is_ancestor_of(c): return
+		var x := c.position.x; var p := c.get_parent(); while p != row and p is Control: x += (p as Control).position.x; p = p.get_parent()
+		scroll_horizontal = int(clampf(scroll_horizontal, x + c.size.x + 40.0 - size.x, x - 40.0) if x - 40.0 >= x + c.size.x + 40.0 - size.x else x - 40.0)

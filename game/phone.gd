@@ -9,6 +9,7 @@ static var dpi := _told("--dpi=")                # 0: ask the screen
 static var hole := Vector4(_told("--notch="), 0, _told("--notch="), 0)        # left, top, right, bottom, in dots
 static var keys := 0                             # how tall the pretended keyboard is, in dots
 static var edge := Vector4.ZERO                  # the same four sides in the units of the game: nothing you need lies there
+static var tall_ := false                        # it is held upright: the tabs are at the foot, the upgrades are a sheet, and a page is one column. Never true on a PC
 static func _told(what: String) -> float:
 	for a in OS.get_cmdline_user_args(): if a.begins_with(what): return float(a.trim_prefix(what))
 	return 0.0
@@ -42,7 +43,9 @@ static func tall(h: float, least := 44.0) -> float: return maxf(h, least) if on 
 
 ## How many dots one unit is. The words are measured against the size of the glass, not of the picture: 14 units are about 11.6 dp on a phone and 14 on a tablet.
 ## No window is ever lower than 480 units (458 with large text), because the pages need that much.
+## Held upright the glass is 440 to 800 units wide, about 480 on most phones.
 static func scale(z: Vector2i, ui := 1) -> float:
+	if on and z.y > z.x: var up := (dpi if dpi > 0.0 else maxf(120.0, DisplayServer.screen_get_dpi() if real else 420.0)) / 160.0; return maxf(0.5, clampf(up * 0.86 * [0.92, 1.0, 1.08][clampi(ui, 0, 2)], z.x / 800.0, z.x / 440.0))
 	var dp := (dpi if dpi > 0.0 else maxf(120.0, DisplayServer.screen_get_dpi() if real else 420.0)) / 160.0; var tall := z.y / dp
 	var k: float = minf(dp * lerpf(0.83, 1.0, clampf((tall - 420.0) / 280.0, 0.0, 1.0)), z.y / 480.0) * [0.90, 1.0, 1.08][clampi(ui, 0, 2)]
 	return maxf(0.5, minf(minf(k, z.x / 960.0), z.y / 458.0))
@@ -50,6 +53,25 @@ static func scale(z: Vector2i, ui := 1) -> float:
 
 ## Looks where the camera hole is, after every turn of the phone. k: dots for one unit.
 static func look(z: Vector2i, k: float) -> void:
-	var e := hole
+	tall_ = on and z.y > z.x; var e := hole if not tall_ else Vector4(0, maxf(hole.x, hole.y), 0, hole.w)
 	if real: var r := DisplayServer.get_display_safe_area(); e = Vector4(r.position.x, r.position.y, z.x - r.end.x, z.y - r.end.y)
-	edge = Vector4(clampf(e.x, 0.0, z.x * 0.12), clampf(e.y, 0.0, z.y * 0.1), clampf(e.z, 0.0, z.x * 0.12), clampf(e.w, 0.0, z.y * 0.1)) / k
+	edge = Vector4(clampf(e.x, 0.0, z.x * 0.12), clampf(e.y, 0.0, z.y * 0.1), clampf(e.z, 0.0, z.x * 0.12), clampf(e.w, 0.0, z.y * 0.1)) / k; if tall_: edge.w = maxf(edge.w, 14.0)        # the corners are round, and the way home starts at the foot
+
+
+# ---- how it is held, and what it feels like
+
+const TURNS := [DisplayServer.SCREEN_PORTRAIT, DisplayServer.SCREEN_SENSOR_LANDSCAPE, DisplayServer.SCREEN_SENSOR]
+## 0 upright, 1 sideways, 2 as it is held.
+static func turn(how: int) -> void:
+	if real and DisplayServer.screen_get_orientation() != TURNS[clampi(how, 0, 2)]: DisplayServer.screen_set_orientation(TURNS[clampi(how, 0, 2)])
+
+const FEEL := {tap = [8, 0.25], buy = [14, 0.45], turn = [10, 0.3], good = [26, 0.6], hit = [18, 0.55], hard = [42, 0.95], no = [20, 0.35]}        # how long in milliseconds, and how strong
+static var buzz_on := true
+static var _felt := 0
+static var feels: Array[String] = []             # what was felt, for the tests
+## A short shake of the phone under the finger. Never more often than the hand can tell apart.
+static func buzz(what: String) -> void:
+	if not on or not buzz_on: return
+	var t := Time.get_ticks_msec(); if t - _felt < 45 and what == "tap": return
+	_felt = t; if not real: feels.append(what); return
+	Input.vibrate_handheld(int(FEEL[what][0]), float(FEEL[what][1]))

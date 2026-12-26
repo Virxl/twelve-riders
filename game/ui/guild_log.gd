@@ -6,7 +6,7 @@ var page: GuildPage; var only: Array; var rows := {}; var list: VBoxContainer; v
 
 ## kinds: the ones to show, or [] for all of them.
 func _init(p: GuildPage, title: String, none: String, kinds: Array = []) -> void:
-	page = p; only = kinds; add_theme_constant_override("separation", 8); size_flags_vertical = SIZE_EXPAND_FILL; add_child(Kit.text(title, 16, Pal.CREAM, "bold")); list = Kit.col(10); quiet = Kit.wrap(none, 14, Pal.FAINT); list.add_child(quiet); add_child(GuildBits.scroll(p.panels, list))
+	page = p; only = kinds; add_theme_constant_override("separation", 8); size_flags_vertical = SIZE_EXPAND_FILL; add_child(Kit.text(title, 16, Pal.CREAM, "bold")); list = Kit.col(10); quiet = Kit.wrap(none, 14, Pal.FAINT); list.add_child(quiet); add_child(list if Phone.tall_ else GuildBits.scroll(p.panels, list))
 
 
 func refresh(first := false) -> void:

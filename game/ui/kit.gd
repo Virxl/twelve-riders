@@ -315,6 +315,11 @@ class Pill extends Button:
 		if ready_: draw_style_box(Kit.plate("go", "hover" if is_hovered() else "normal"), r)
 		else: draw_style_box(Kit.flat(Pal.PANEL, 7, Pal.LINE), r); draw_rect(Rect2(6, size.y - 4, (size.x - 12) * v, 2), Pal.EMBER)
 		var c1 := Pal.ON if ready_ else Pal.CREAM; var c2 := Pal.ON_2 if ready_ else Pal.MUTED; var y := size.y / 2 + fs * 0.35
+		var f := Kit.sans(true); var long := f.get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if Phone.tall_ and px * 2.0 + long + f.get_string_size(cost, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 1.4 + 10.0 > size.x:        # no room side by side: the price goes under the name
+			draw_string(f, Vector2(12, 18), a, HORIZONTAL_ALIGNMENT_CENTER, size.x - 24.0, 13, c1); var in_ := f.get_string_size(cost, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 18.0
+			Kit.priced(self, Vector2((size.x + in_) / 2.0, 34), cost, 13, c1); return
+		if Phone.tall_ and px * 2.0 + long + Kit.sans().get_string_size(b, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0 + f.get_string_size(cost, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + fs * 1.4 + 10.0 > size.x: c2 = Color(c2, 0.0)
 		draw_string(Kit.sans(true), Vector2(px, y), a, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c1); var x := px + Kit.sans(true).get_string_size(a, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8
 		draw_string(Kit.sans(), Vector2(x, y), b, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, c2); Kit.priced(self, Vector2(size.x - px, y), cost, fs, c1)
 

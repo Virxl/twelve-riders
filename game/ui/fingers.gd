@@ -11,16 +11,18 @@ const OUT := Vector2(-9999, -9999)
 static var one: Fingers
 
 var main: Control
-var state := ""                      # "": no finger. down, drag (scrolls), tip, town (on the picture), free (a slider, a text), gone (this touch does nothing)
+var state := ""                      # "": no finger. down, drag (scrolls), tip, town (on the picture), sheet (pulls a sheet up or down), free (a slider, a text), gone (this touch does nothing)
 var from := Vector2.ZERO             # where the finger came down
 var off := Vector2.ZERO              # and how far from there the button is that it means
 var on: Control                      # what is under it
 var held := 0.0
 var bar: ScrollBar                   # of the list that is being dragged
 var pos := 0.0
+var axis := 1                        # 0: the list goes sideways
 var speed := 0.0
 var last := 0
 var tip: Control
+var sheet: Panels                    # what is being pulled
 var mouse := -1                      # the finger that Godot makes a mouse of
 var others := {}                     # and the rest
 var own := false                     # an event from here, which nobody has to change
@@ -73,6 +75,14 @@ static func list(c: Node) -> ScrollBar:
 	return null
 
 
+## The row it lies in that can be pulled sideways.
+static func across(c: Node) -> ScrollBar:
+	while c:
+		if c is ScrollContainer and (c as ScrollContainer).horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED: var v := (c as ScrollContainer).get_h_scroll_bar(); if v.max_value > v.page + 1.0: return v
+		c = c.get_parent()
+	return null
+
+
 # ---- the finger that is a mouse
 
 func _input(e: InputEvent) -> void:
@@ -109,13 +119,20 @@ func _down(e: InputEventMouseButton) -> void:
 func _move(e: InputEventMouseMotion) -> void:
 	var at := e.position; if state in ["gone", "tip"]: _keep(); return
 	if state in ["down", "town"] and at.distance_to(from) > SLOP:
+		sheet = main.pulls(from, at - from, bar) if Phone.tall_ and state == "down" and not on is Slider and not on is LineEdit else null
+		var row := across(on) if state == "down" and absf(at.x - from.x) > absf(at.y - from.y) and not on is Slider and not on is LineEdit else null
 		if state == "town": state = "gone"
+		elif row: state = "drag"; axis = 0; bar = row; pos = row.value; speed = 0.0; _let_go()
+		elif sheet: state = "sheet"; speed = 0.0; last = Time.get_ticks_msec(); _let_go(); _untip(); main.pull(sheet, at.y - from.y); _keep(); return
 		elif bar and is_instance_valid(bar):
-			state = "drag"; pos = bar.value; speed = 0.0; _let_go(); if bar.get_parent() is ShopBits.Roll: bar.get_parent().go(pos, false)
+			state = "drag"; axis = 1; pos = bar.value; speed = 0.0; _let_go(); if bar.get_parent() is ShopBits.Roll: bar.get_parent().go(pos, false)
 		else: state = "free"
+	if state == "sheet":
+		if not is_instance_valid(sheet) or not sheet.visible: state = "gone"; _keep(); return
+		var t := Time.get_ticks_msec(); main.pull(sheet, e.relative.y); speed = lerpf(speed, e.relative.y * 1000.0 / maxf(4.0, t - last), 0.4); last = t; _keep(); return
 	if state == "drag":
 		if not is_instance_valid(bar): state = "gone"; _keep(); return
-		var t := Time.get_ticks_msec(); pos = clampf(pos - e.relative.y, 0.0, bar.max_value - bar.page); bar.value = pos; speed = lerpf(speed, -e.relative.y * 1000.0 / maxf(4.0, t - last), 0.4); last = t; _keep(); return
+		var t := Time.get_ticks_msec(); pos = clampf(pos - e.relative[axis], 0.0, bar.max_value - bar.page); bar.value = pos; speed = lerpf(speed, -e.relative[axis] * 1000.0 / maxf(4.0, t - last), 0.4); last = t; _keep(); return
 	if state == "town": _keep(); return
 	_put(e, at + off)
 
@@ -125,6 +142,9 @@ func _up(e: InputEventMouseButton) -> void:
 	match was:
 		"town": _keep(); if e.position.distance_to(from) <= SLOP and _town(): main.game.touch(); main._click_window(from)
 		"drag": _put(e, OUT); if Time.get_ticks_msec() - last > 80: speed = 0.0        # it stood still before it left
+		"sheet":
+			_put(e, OUT); var fast := speed if Time.get_ticks_msec() - last < 90 else 0.0; speed = 0.0        # that was the sheet's: the list under it does not run on with it
+			if is_instance_valid(sheet) and sheet.visible: main.pulled(sheet, fast)
 		"gone", "tip": _put(e, OUT); speed = 0.0
 		_: _aim(e, e.position + off); speed = 0.0
 	_cool.call_deferred()
@@ -170,7 +190,7 @@ func _touch(e: InputEventScreenTouch) -> void:
 func _process(d: float) -> void:
 	if not is_instance_valid(main) or not main.is_inside_tree(): return
 	if state in ["down", "town"]:
-		held += d; if held >= HOLD and tip == null: _hold()
+		held += minf(d, 0.15); if held >= HOLD and tip == null: _hold()
 	elif state == "" and absf(speed) > 8.0 and is_instance_valid(bar): pos = clampf(pos + speed * d, 0.0, bar.max_value - bar.page); bar.value = pos; speed *= exp(-d * 3.6); if pos <= 0.0 or pos >= bar.max_value - bar.page: speed = 0.0
 	_room(d)
 

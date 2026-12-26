@@ -136,7 +136,9 @@ class Hit extends Held:
 		var r := Rect2(Vector2(0, 3.0 * down), size - Vector2(0, 3.0 * down)); var mid := HORIZONTAL_ALIGNMENT_CENTER; var f := Kit.sans(true); var y := size.y / 2 + 3.0 * down
 		if not can:
 			draw_style_box(Kit.flat(Color("111829"), 8, RaidBits.EDGE), r); if v > 0.0: draw_style_box(Kit.flat(Color("2a3862"), 6), Rect2(3, 3, maxf(12.0, (size.x - 6) * v), size.y - 6))
-			draw_string(f, Vector2(0, y + 7), line, mid, size.x, 20, Pal.CREAM); return
+			if Phone.tall_ and f.get_string_size(line, mid, -1, 16).x > size.x - 12:
+				draw_multiline_string(f, Vector2(6, y - 3), line, mid, size.x - 12, 15, 2, Pal.CREAM); return
+			draw_string(f, Vector2(0, y + 7), line, mid, size.x, 16 if Phone.tall_ else 20, Pal.CREAM); return
 		var g := 0.5 - 0.5 * cos(t * 2.8) if moves else 0.6; for i in 4: draw_style_box(Kit.flat(Color(1.0, 0.68, 0.28, 0.045 + 0.05 * g), 10 + i * 3), r.grow(2.0 + i * 3.0))
 		var s := Kit.flat((Color("ffd884") if is_hovered() else Color("f7b63e").lerp(Color("ffcc66"), g)).lerp(Color("fff4d8"), down * 0.7), 8, Color("8a5c14")); s.border_width_bottom = 4; draw_style_box(s, r); draw_rect(Rect2(8, r.position.y + 1, size.x - 16, 1.4), Color(1, 0.95, 0.82, 0.75))
 		if moves: var x := fmod(t, 3.4) / 0.9 * (size.x + 160.0) - 110.0; if x < size.x - 60.0: draw_colored_polygon(PackedVector2Array([Vector2(maxf(4, x + 26), 5), Vector2(maxf(5, x + 76), 5), Vector2(maxf(5, x + 50), size.y - 5), Vector2(maxf(4, x), size.y - 5)]), Color(1, 1, 1, 0.20))
@@ -215,6 +217,7 @@ class Health extends Control:
 			var x := z * (0.75 - 0.25 * i); var got := i < done; var hot := pop if popped == i else 0.0; var c := Pal.GOOD if got else GOLD; var s: String = "%d%%" % (75 - 25 * i) if i < 3 else RaidBits.u.at_win; var wide := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + f.get_string_size(gold[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 30.0
 			if i < 3: for y: Array in [[2.0, 7.0], [tall - 7.0, tall + 5.0]]: draw_line(Vector2(x, y[0]), Vector2(x, y[1]), GOLD if not got else Pal.GOOD, 2.0)
 			var at := Vector2(x - wide / 2 if i < 3 else 0.0, tall + 21)
+			if Phone.tall_: at.x = (3 - i) * z * 0.25 + maxf(0, (z * 0.25 - wide) / 2)
 			if hot > 0.0: draw_style_box(Kit.flat(Color(1.0, 0.8, 0.4, 0.5 * hot), 8), Rect2(at.x - 8, tall + 5, wide + 16, 21))
 			draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Pal.MUTED); at.x += f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 8
 			if got: draw_polyline(PackedVector2Array([at + Vector2(1, -6), at + Vector2(6, -1), at + Vector2(14, -11)]), c, 2.2, true)
@@ -229,6 +232,8 @@ class Hero extends Control:
 		custom_minimum_size = z; clip_contents = true; small = z.y < 290.0; var w := raid.game.week_info(n); size_flags_horizontal = SIZE_EXPAND_FILL
 		pic = RaidPic.new(w, n, z, false, dark, left, under * 0.5 if under > 60.0 else under, who, true); pic.lit = true; pic.set_anchors_preset(PRESET_FULL_RECT); pic.moves = raid.game.settings.motion; add_child(pic)
 		words = Kit.col(6 if not small else 3); words.position = Vector2(24, 18 if not small else 10); words.mouse_filter = MOUSE_FILTER_IGNORE; add_child(words); words.add_child(RaidBits.shade(Kit.text(w.tower, 36 if not small else 27, Pal.CREAM, "serif")))
+		if Phone.tall_:
+			words.position = Vector2(12, 8); words.get_child(0).add_theme_font_size_override("font_size", 22)
 		band = Control.new(); band.mouse_filter = MOUSE_FILTER_IGNORE; add_child(band); band.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE); band.offset_left = 24; band.offset_right = -24; band.offset_top = -under; band.offset_bottom = 0
 		var rim := Control.new(); rim.set_anchors_preset(PRESET_FULL_RECT); rim.mouse_filter = MOUSE_FILTER_IGNORE; add_child(rim); rim.draw.connect(func() -> void: var s := Kit.flat(Color(0, 0, 0, 0), 6, Color("8c7641")); s.draw_center = false; rim.draw_style_box(s, Rect2(Vector2.ZERO, rim.size)))
 	## One line: a sign and words.

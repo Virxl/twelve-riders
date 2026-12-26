@@ -15,8 +15,10 @@ func _notification(what: int) -> void: if what == NOTIFICATION_PREDELETE: for c:
 
 
 func setup(a: Achieve, p: Panels, z: Vector2) -> void:
-	of = a; add_theme_constant_override("separation", 10); var v := Kit.col(0); v.custom_minimum_size.y = HEAD; v.alignment = ALIGNMENT_CENTER; add_child(v); v.add_child(many); var help := Kit.text(Achieve.ui.help, 14, Pal.MUTED); RaidBits.short(help); v.add_child(help)
-	grid.cols = clampi(int((z.x + 10.0) / WIDE), 2, 4); var bar := p._scroll(grid, z.y - HEAD - 10.0); add_child(bar); bar.get_v_scroll_bar().custom_minimum_size.x = 5; bar.get_child(0).add_theme_constant_override("margin_right", 10)
+	of = a; add_theme_constant_override("separation", 10 if not Phone.tall_ else 8); var v := Kit.col(0); v.custom_minimum_size.y = 0 if Phone.tall_ else HEAD; v.alignment = ALIGNMENT_CENTER; add_child(v); v.add_child(many); var help := Kit.wrap(Achieve.ui.help, 14, Pal.MUTED) if Phone.tall_ else Kit.text(Achieve.ui.help, 14, Pal.MUTED); if not Phone.tall_: RaidBits.short(help)
+	v.add_child(help)
+	grid.cols = (2 if z.x >= 640.0 else 1) if Phone.tall_ else clampi(int((z.x + 10.0) / WIDE), 2, 4); var head_h := 56.0 if Phone.tall_ else HEAD
+	var bar := p._scroll(grid, maxf(160.0, z.y - head_h - 10.0)); bar.size_flags_vertical = SIZE_EXPAND_FILL; add_child(bar); bar.get_v_scroll_bar().custom_minimum_size.x = 5; bar.get_child(0).add_theme_constant_override("margin_right", 6 if Phone.tall_ else 10)
 	for q: Dictionary in Achieve.all: var c := Card.new(); c.setup(of, q); cards.append(c)
 	refresh()
 

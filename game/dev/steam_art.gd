@@ -24,6 +24,9 @@ func _ready() -> void:
 	await _town("library_hero", Vector2i(3840, 1240), Rect2(130, 262, 1160, 374.6), 5, false)
 	await _town("page_background", Vector2i(1438, 810), Rect2(0, 0, 1280, 721), 5, true)
 	if _want("app_icon"): var v := _view(Vector2i(184, 184)); v.add_child(_rect(Vector2(184, 184), Color("16224a"))); _pic(v, shield, Rect2(5, 5, 174, 174)); await _save(v, "app_icon", true)
+	# for Google Play
+	await _fight("feature_graphic", Vector2i(1024, 500), 5, Vector3(842, 476, 2.9), [78, 474, 5.6, 122, 4], [Vector2(330, 112), 560], 0.35)
+	if _want("icon_512"): var v := _view(Vector2i(512, 512)); v.add_child(_rect(Vector2(512, 512), Color("16224a"))); _pic(v, shield, Rect2(40, 40, 432, 432)); await _save(v, "icon_512")
 	print("DONE"); get_tree().quit()
 
 

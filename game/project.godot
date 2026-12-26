@@ -3,7 +3,7 @@ config_version=5
 [application]
 
 config/name="Guildmoor"
-config/version="0.20"
+config/version="0.22"
 config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
 config/use_custom_user_dir=true
@@ -23,7 +23,7 @@ window/size/transparent=true
 window/per_pixel_transparency/allowed=true
 window/size/transparent.android=false
 window/per_pixel_transparency/allowed.android=false
-window/handheld/orientation=4
+window/handheld/orientation=1
 window/energy_saving/keep_screen_on.android=false
 
 [rendering]

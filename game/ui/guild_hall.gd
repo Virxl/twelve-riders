@@ -9,9 +9,25 @@ var cards: Array[Card] = []; var total: Label; var parts: Control; var log_: Gui
 
 func setup(p: GuildPage, room: Vector2) -> void:
 	page = p; hall = p.hall; u = p.u; add_theme_constant_override("separation", int(GAP) + 2); var tall := clampf(floorf((room.y - GAP) / 2.0), 150.0, 400.0); var side := 250.0 if room.x < 980.0 else clampf(room.x * 0.27, 270.0, 360.0)
+	if Phone.tall_:
+		_upright(room); _watch(); return
 	var grid := PageBits.Tiles.new(3, tall, GAP); add_child(grid); var all: Array[Control] = []; var wide := floorf((room.x - side - GAP * 3.0 - 2.0) / 3.0)
 	for k in Hall.N: var c := Card.new(self, k, Vector2(wide, tall)); cards.append(c); all.append(c)
-	grid.put(all); add_child(_side(Vector2(side, tall * 2.0 + GAP))); hall.raised.connect(_raised); var up := hall.fresh(); hall.shown()
+	grid.put(all); add_child(_side(Vector2(side, tall * 2.0 + GAP))); _watch()
+
+
+func _upright(room: Vector2) -> void:
+	var v := Kit.col(10); add_child(GuildBits.scroll(page.panels, v))
+	var h := Kit.row(8); v.add_child(h); h.add_child(Kit.text(u.together, 20, Pal.CREAM, "serif")); h.add_child(Kit.push()); total = Kit.text("", 16, GuildBits.YOU, "bold"); h.add_child(GuildBits.middle(total))
+	parts = Kit.row(8); h.add_child(parts); GuildBits.told(parts, GuildBits.YOU, u.yours_part); GuildBits.told(parts, GuildBits.THEY, u.others_part)
+	var grid := GridContainer.new(); grid.columns = 2 if room.x >= 640 else 1; grid.add_theme_constant_override("h_separation", 10); grid.add_theme_constant_override("v_separation", 10); v.add_child(grid)
+	for k in Hall.N:
+		var c := Card.new(self, k, Vector2.ZERO); cards.append(c); grid.add_child(GuildBits.wide(c))
+	log_ = GuildLog.new(page, u.lately_hall, u.quiet_hall, ["gave", "built"]); v.add_child(GuildBits.pane(log_))
+
+
+func _watch() -> void:
+	hall.raised.connect(_raised); var up := hall.fresh(); hall.shown()
 	for k: int in up: cards[k].rise.call_deferred(up.size() < 3)
 
 
@@ -64,11 +80,17 @@ class Card extends PanelContainer:
 		tab = of; hall = of.hall; k = n; var pic_h := z.y - 180.0 - (0.0 if of.page.alone() else 24.0); big = pic_h >= 60.0; low = z.y < 200.0; clip_contents = true; mouse_filter = MOUSE_FILTER_PASS; set_process(false); _look(); var u := of.u; var v := Kit.col(0); add_child(v); var px := 12 if big else 10; var pic: String = Hall.data.buildings[k].pic
 		var t := RaidBits.short(Kit.text(Hall.name_(k), 17 if big else 15, Pal.CREAM, "bold")); t.size_flags_horizontal = SIZE_EXPAND_FILL; level = Kit.text("", 14, GuildBits.YOU, "bold"); level.size_flags_vertical = SIZE_SHRINK_CENTER; now_ = Kit.wrap("", 15 if big else 14, Pal.CREAM); next = Kit.wrap("", 14, Pal.MUTED); for l: Label in [now_, next]: l.add_theme_constant_override("line_spacing", -3)
 		var w := Kit.col(0); w.size_flags_vertical = SIZE_EXPAND_FILL; var h := Kit.row(9)
-		if big: thumb = Thumb.new(pic, Vector2(z.x - 2.0, minf(pic_h, 200.0))); thumb.radius = 6.0; thumb.round_bottom = false; v.add_child(thumb); h.add_child(t); h.add_child(level); w.add_child(h); w.add_child(Kit.gap(0, 3))
+		if Phone.tall_:
+			low = false; thumb = Thumb.new(pic, Vector2(78, 62)); thumb.radius = 5.0
+			var top := Kit.row(10); w.add_child(top); top.add_child(GuildBits.middle(thumb)); var info := Kit.col(0); top.add_child(GuildBits.wide(info)); h.add_child(t); h.add_child(level); info.add_child(h)
+			t.add_theme_font_size_override("font_size", 17); info.add_child(now_); info.add_child(next); w.add_child(Kit.gap(0, 6))
+		elif big: thumb = Thumb.new(pic, Vector2(z.x - 2.0, minf(pic_h, 200.0))); thumb.radius = 6.0; thumb.round_bottom = false; v.add_child(thumb); h.add_child(t); h.add_child(level); w.add_child(h); w.add_child(Kit.gap(0, 3))
 		else: thumb = Thumb.new(pic, Vector2(52, 39)); thumb.radius = 4.0; h.add_child(thumb); h.add_child(GuildBits.wide(GuildBits.pair(t, level))); w.add_child(h); w.add_child(Kit.gap(0, 4 if not low else 2))
-		v.add_child(Kit.pad(w, px, 8 if not low else 7, px, px if not low else 8)); (v.get_child(-1) as Control).size_flags_vertical = SIZE_EXPAND_FILL; w.add_child(now_); w.add_child(next); w.add_child(PageBits.down()); bar = GuildBits.Shares.new(20.0 if not low else 18.0); w.add_child(bar)
+		v.add_child(Kit.pad(w, px, 8 if not low else 7, px, px if not low else 8)); (v.get_child(-1) as Control).size_flags_vertical = SIZE_EXPAND_FILL
+		if not Phone.tall_: w.add_child(now_); w.add_child(next)
+		w.add_child(PageBits.down()); bar = GuildBits.Shares.new(20.0 if not low else 18.0); w.add_child(bar)
 		share = Kit.row(6); share.custom_minimum_size.y = 24; w.add_child(share); you = GuildBits.told(share, GuildBits.YOU); share.add_child(Kit.gap(6)); they = Kit.row(6); share.add_child(they); others = GuildBits.told(they, GuildBits.THEY); w.add_child(Kit.gap(0, 5))
-		var tall := 42.0 if Phone.on else 38.0 if big else 34.0 if not low else 32.0; give = Give.new(tall, u.donate); give.gave.connect(_give); w.add_child(give); full = PageBits.mark(u.full, true); full.custom_minimum_size.y = tall; w.add_child(full); PageBits.through(v); plate = Up.new(self, z); add_child(plate)
+		var tall := 48.0 if Phone.tall_ else 42.0 if Phone.on else 38.0 if big else 34.0 if not low else 32.0; give = Give.new(tall, u.donate); give.gave.connect(_give); w.add_child(give); full = PageBits.mark(u.full, true); full.custom_minimum_size.y = tall; w.add_child(full); PageBits.through(v); plate = Up.new(self, z); add_child(plate)
 	func _look() -> void: var s := PageBits.lit(1, 1, Pal.CARD.lerp(Color("4a5f9c"), glow * 0.6), Pal.LINE.lerp(Color("ffe2a0"), glow)); add_theme_stylebox_override("panel", s)
 	func _give() -> void: if not tab.donate(k): give.held = -1.0
 	func refresh(first := false) -> void:
@@ -97,7 +119,7 @@ class Up extends Control:
 	var a: Label; var b: Label; var c: Label; var way: Tween; var card: Card; var turn := 0.0; var top := 0.0; var foot := 0.0
 	func _init(of: Card, z: Vector2) -> void:
 		card = of; visible = false; mouse_filter = MOUSE_FILTER_IGNORE; clip_contents = true; top = of.thumb.custom_minimum_size.y + 1.0 if of.big else 1.0; foot = of.give.custom_minimum_size.y + (14.0 if of.big else 11.0); var v := Kit.col(-2 if not of.big else 0); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.set_anchors_preset(PRESET_FULL_RECT); v.offset_left = 8; v.offset_right = -8; v.offset_top = top; v.offset_bottom = -foot; v.mouse_filter = MOUSE_FILTER_IGNORE; add_child(v)
-		a = PageBits.centred(Kit.text("", 32 if of.big else 26, GuildBits.YOU, "serif")); b = PageBits.centred(RaidBits.short(Kit.text("", 14, Pal.CREAM))); c = PageBits.centred(Kit.wrap("", 18 if of.big else 16, Color.WHITE, "bold")); c.custom_minimum_size.x = z.x - 24.0; for l: Label in [a, b, c]: v.add_child(l)
+		a = PageBits.centred(Kit.text("", 32 if of.big else 26, GuildBits.YOU, "serif")); b = PageBits.centred(RaidBits.short(Kit.text("", 14, Pal.CREAM))); c = PageBits.centred(Kit.wrap("", 18 if of.big else 16, Color.WHITE, "bold")); c.custom_minimum_size.x = 0 if Phone.tall_ else z.x - 24.0; for l: Label in [a, b, c]: v.add_child(l)
 	func say(l: int, s: String, motion: bool) -> void:
 		var u := card.tab.u; a.text = u.level % l; b.text = u.up_alone if card.tab.page.alone() else u.up; b.visible = not card.tab.page.alone(); c.text = s; visible = true; modulate.a = 1.0; if way: way.kill()
 		way = create_tween(); if motion: modulate.a = 0.0; way.tween_property(self, "modulate:a", 1.0, 0.12); a.pivot_offset = Vector2(card.size.x / 2.0 - 8.0, 20); a.scale = Vector2.ONE * 1.5; a.create_tween().tween_property(a, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

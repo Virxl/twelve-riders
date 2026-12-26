@@ -11,7 +11,7 @@ var room := Vector2.ZERO
 var group := ""
 var on := {}                         # the page that is shown
 var new_: Array = []                 # what was new on it when you opened it
-var head: Top
+var head: Control
 var groups: Array[Group] = []
 var list: VBoxContainer
 var edge: MarginContainer             # room beside the list for its scroll bar, when it needs one
@@ -19,10 +19,13 @@ var rows: Array[Row] = []
 var board: VBoxContainer
 var tiles: Array[Tile] = []
 var foot: Foot
+var open_sheet: Panels
 
 
 func setup(c: Collection, p: Panels, z: Vector2) -> void:
-	log_ = c; panels = p; room = z; add_theme_constant_override("separation", 10 if not Phone.on else 8); head = Top.new(); head.setup(self); add_child(head)
+	log_ = c; panels = p; room = z; add_theme_constant_override("separation", 10 if not Phone.on else 8)
+	if Phone.tall_: _setup_tall(c, p, z); return
+	head = Top.new(); head.setup(self); add_child(head)
 	var h := Kit.row(14); add_child(h); var left := Kit.col(8); left.custom_minimum_size.x = LEFT; h.add_child(left); var tabs := Kit.row(4); left.add_child(tabs); var tall := room.y - HEAD - 10.0
 	for g: Dictionary in c.data.groups:
 		if not c.sets().any(func(s: Dictionary) -> bool: return s.group == g.id): continue
@@ -31,22 +34,56 @@ func setup(c: Collection, p: Panels, z: Vector2) -> void:
 	var right := PageBits.box(Kit.col(10), 16, 12); right.size_flags_horizontal = SIZE_EXPAND_FILL; right.custom_minimum_size.y = tall; h.add_child(right); board = right.get_child(0); _first("", true)
 
 
+## Upright: progress and milestones on top, group tabs, full-width set list; tapping a set opens its detail sheet.
+func _setup_tall(c: Collection, p: Panels, z: Vector2) -> void:
+	var t := TopTall.new(); t.setup(self); head = t; add_child(t)
+	var tabs := Kit.row(6); add_child(tabs)
+	for g: Dictionary in c.data.groups:
+		if not c.sets().any(func(s: Dictionary) -> bool: return s.group == g.id): continue
+		var b := Group.new(g.id, g.name); b.custom_minimum_size.y = 44.0; b.pressed.connect(func() -> void: _first(b.id)); tabs.add_child(b); groups.append(b)
+	list = Kit.col(6); var used := (136.0 if not c.titles().is_empty() else 96.0) + 44.0 + 24.0
+	var bar := p._scroll(list, maxf(180.0, z.y - used)); bar.size_flags_vertical = SIZE_EXPAND_FILL; bar.get_v_scroll_bar().custom_minimum_size.x = 5; edge = bar.get_child(0); edge.add_theme_constant_override("margin_right", 6); add_child(bar)
+	_first("", true, false)
+
+
 ## Where to begin: a page whose reward waits, then the one you looked at last, then one with something new, then the first that is not complete.
-func _first(g: String, start := false) -> void:
+func _first(g: String, start := false, open_it := false) -> void:
 	var all := log_.sets().filter(func(s: Dictionary) -> bool: return g == "" or s.group == g); var pick := {}
 	for f: Callable in [func(s: Dictionary) -> bool: return log_.ready(s.id), func(s: Dictionary) -> bool: return start and s.id == at, log_.news, func(s: Dictionary) -> bool: return not log_.full(s)]:
 		if pick.is_empty(): for s: Dictionary in all: if f.call(s): pick = s; break
 	if pick.is_empty() and not all.is_empty(): pick = all[0]
-	if not pick.is_empty(): show_set(pick)
+	if not pick.is_empty(): show_set(pick, open_it)
 
 
-func show_set(s: Dictionary) -> void:
+func show_set(s: Dictionary, open_it := true) -> void:
 	on = s; at = s.id; new_ = log_.seen(s)
 	if s.group != group:
 		group = s.group; rows.clear(); for c in list.get_children(): list.remove_child(c); c.queue_free()
-		var of := log_.sets().filter(func(x: Dictionary) -> bool: return x.group == group); var tall := clampf(floorf((room.y - HEAD - 52.0 + 2.0) / of.size()) - 2.0, 24.0 if not Phone.on else 44.0, 38.0 if not Phone.on else 46.0); edge.add_theme_constant_override("margin_right", 9 if of.size() * (tall + 2.0) - 2.0 > room.y - HEAD - 52.0 else 0)
-		for x: Dictionary in of: var r := Row.new(); r.setup(x, tall); r.pressed.connect(func() -> void: show_set(x); panels.wants.emit("sound", "tick")); list.add_child(r); rows.append(r)
+		var of := log_.sets().filter(func(x: Dictionary) -> bool: return x.group == group); var tall := 52.0 if Phone.tall_ else clampf(floorf((room.y - HEAD - 52.0 + 2.0) / of.size()) - 2.0, 24.0 if not Phone.on else 44.0, 38.0 if not Phone.on else 46.0)
+		if not Phone.tall_: edge.add_theme_constant_override("margin_right", 9 if of.size() * (tall + 2.0) - 2.0 > room.y - HEAD - 52.0 else 0)
+		for x: Dictionary in of: var r := Row.new(); r.setup(x, tall); r.pressed.connect(func() -> void: show_set(x, true); panels.wants.emit("sound", "tick")); list.add_child(r); rows.append(r)
+	if Phone.tall_:
+		if open_it: _open_sheet()
+		refresh(); return
 	_board(); refresh()
+
+
+func _open_sheet() -> void:
+	if panels.pop == null: return
+	panels.pop.sheet(str(on.name), str(on.about), _fill_sheet); open_sheet = panels.pop
+
+
+func _fill_sheet(col: VBoxContainer, sheet: Panels) -> void:
+	board = col; tiles.clear(); var wide := sheet.page.x; var tall := maxf(240.0, sheet.page.y - 160.0)
+	if on.boss >= 0:
+		var high := 128.0; var pic := RaidPic.new(log_.game.content.weeks[on.boss], on.boss, Vector2(wide, high), false, not log_.has(on.entries[0]), 0.0); col.add_child(pic); tall -= high + 10.0
+	var cols := 3 if wide >= 600.0 else 2; var each := floorf((wide - 8.0 * (cols - 1) - 6.0) / cols); var high_t := 126.0
+	var two: bool = on.entries.any(func(e: Dictionary) -> bool: return Tile.wide(e.name) > each - 10.0)
+	var grid := GridContainer.new(); grid.columns = cols; grid.add_theme_constant_override("h_separation", 8); grid.add_theme_constant_override("v_separation", 8)
+	for e: Dictionary in on.entries: var t := Tile.new(); t.setup(log_, e, Vector2(each, high_t), e.key in new_, two); grid.add_child(t); tiles.append(t)
+	var rows_n := ceili(on.entries.size() / float(cols)); var need := rows_n * (high_t + 8.0) - 8.0
+	var bar := sheet._scroll(grid, clampf(need, high_t, maxf(high_t, tall))); (bar.get_child(0) as MarginContainer).add_theme_constant_override("margin_right", 6 if need > tall else 0); col.add_child(bar)
+	foot = Foot.new(); foot.setup(self); col.add_child(foot); sheet.live.append(refresh); refresh()
 
 
 ## The page itself: its name, the pictures, and the reward at the foot.
@@ -70,17 +107,23 @@ func _board() -> void:
 func refresh() -> void:
 	if on.is_empty(): return
 	if log_.news(on):        # found while you look at it
-		var late := log_.seen(on); new_.append_array(late); if on.boss >= 0 and on.entries[0].key in late: _board()
+		var late := log_.seen(on); new_.append_array(late)
+		if Phone.tall_:
+			for t in tiles: if is_instance_valid(t) and t.e.key in late: t.fresh = true; t.flash()
+		elif on.boss >= 0 and on.entries[0].key in late: _board()
 		else: for t in tiles: if t.e.key in late: t.fresh = true; t.flash()
-	head.show_(); foot.show_(); for t in tiles: t.show_()
-	for r in rows: r.put(log_, r.s.id == on.id)
-	for g in groups: g.put(g.id == group, log_.sets().any(func(s: Dictionary) -> bool: return s.group == g.id and log_.ready(s.id)))
+	if is_instance_valid(head): head.call("show_")
+	if is_instance_valid(foot): foot.show_()
+	for t in tiles: if is_instance_valid(t): t.show_()
+	for r in rows: if is_instance_valid(r): r.put(log_, r.s.id == on.id)
+	for g in groups: if is_instance_valid(g): g.put(g.id == group, log_.sets().any(func(s: Dictionary) -> bool: return s.group == g.id and log_.ready(s.id)))
 
 
 func collect(id_: String) -> void:
 	if not log_.collect(id_): return
-	panels.wants.emit("sound", "goal"); panels.wants.emit("save", null); refresh(); if id_ == on.id: foot.flash()
-	else: head.flash()
+	Phone.buzz("good"); panels.wants.emit("sound", "goal"); panels.wants.emit("save", null); refresh()
+	if id_ == on.id and is_instance_valid(foot): foot.flash()
+	elif is_instance_valid(head): head.call("flash")
 
 
 # ---- the pieces
@@ -187,6 +230,26 @@ class Top extends HBoxContainer:
 		var c := page.log_; var x := [c.serial, c.total_found(), c.total(), c.waiting()]; if x == was: return
 		was = x; var u: Dictionary = Collection.ui; sum.text = u.count % [x[1], x[2]]; var b := c.bonuses(); sum.tooltip_text = u.bonus % "\n".join(b) if not b.is_empty() else u.bonus_none; bar.queue_redraw(); var m := c.milestone(); go.visible = m >= 0 and c.ready("m%d" % m)
 		when.text = u.next % c.milestone_at(m) if m >= 0 else u.all; gives.text = "\n".join(Collection.gives("m%d" % m)) if m >= 0 else ""; gives.visible = m >= 0; pick.visible = not c.titles().is_empty(); title.text = c.title() if c.title() != "" else u.none
+	func flash() -> void: if page.log_.game.settings.motion: modulate = Color(1.7, 1.55, 1.2); create_tween().tween_property(self, "modulate", Color.WHITE, 0.9)
+
+
+## Upright summary card: count + Collect button, milestone bar, next milestone reward, and optional title picker.
+class TopTall extends PanelContainer:
+	var page: LogPage; var sum := Kit.text("", 18, Pal.CREAM, "serif"); var bar := Bar.new(); var when := Kit.text("", 14, Pal.MUTED); var gives := Kit.text("", 14, Pal.GOLD_L, "bold"); var go := Kit.button(Collection.ui.collect, "go", 15); var pick := Kit.row(6); var title := PageBits.centred(Kit.text("", 14, Pal.CREAM, "bold")); var was := []
+	func setup(p: LogPage) -> void:
+		page = p; add_theme_stylebox_override("panel", PageBits.lit(12, 10)); var v := Kit.col(6); add_child(v)
+		var r1 := Kit.row(8); r1.add_child(sum); sum.size_flags_horizontal = SIZE_EXPAND_FILL; sum.size_flags_vertical = SIZE_SHRINK_CENTER; go.custom_minimum_size = Vector2(96, 44); go.pressed.connect(func() -> void: page.collect("m%d" % page.log_.milestone())); r1.add_child(go); v.add_child(r1)
+		bar.page = p; v.add_child(bar)
+		var r3 := Kit.row(8); r3.add_child(when); r3.add_child(Kit.push()); r3.add_child(gives); v.add_child(r3)
+		pick.add_child(Kit.text(Collection.ui.pick, 14, Pal.MUTED)); (pick.get_child(0) as Control).size_flags_vertical = SIZE_SHRINK_CENTER; pick.add_child(Kit.push())
+		var prev := Kit.Arrow.new(-1); prev.custom_minimum_size = Vector2(44, 44); prev.pressed.connect(func() -> void: page.log_.turn(-1); page.panels.wants.emit("sound", "tick"); page.refresh()); pick.add_child(prev)
+		title.custom_minimum_size.x = 128; title.size_flags_vertical = SIZE_SHRINK_CENTER; RaidBits.short(title, 128); pick.add_child(title)
+		var nxt := Kit.Arrow.new(1); nxt.custom_minimum_size = Vector2(44, 44); nxt.pressed.connect(func() -> void: page.log_.turn(1); page.panels.wants.emit("sound", "tick"); page.refresh()); pick.add_child(nxt)
+		v.add_child(pick)
+	func show_() -> void:
+		var c := page.log_; var x := [c.serial, c.total_found(), c.total(), c.waiting(), c.title()]; if x == was: return
+		was = x; var u: Dictionary = Collection.ui; sum.text = u.count % [x[1], x[2]]; bar.queue_redraw(); var m := c.milestone(); go.visible = m >= 0 and c.ready("m%d" % m)
+		when.text = u.next % c.milestone_at(m) if m >= 0 else u.all; gives.text = ", ".join(Collection.gives("m%d" % m)) if m >= 0 else ""; gives.visible = m >= 0; pick.visible = not c.titles().is_empty(); title.text = c.title() if c.title() != "" else u.none
 	func flash() -> void: if page.log_.game.settings.motion: modulate = Color(1.7, 1.55, 1.2); create_tween().tween_property(self, "modulate", Color.WHITE, 0.9)
 
 

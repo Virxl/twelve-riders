@@ -44,12 +44,12 @@ var line_ := HEAD                # where the grid begins
 
 func setup(g: Game, p: Panels) -> void:
 	ShopGoods.mode = (g.feature("stats") as Stats).buy; many.show_it(); game = g; panels = p; goods = ShopGoods.new(g); room = p.page; if p.fixed == Vector2.ZERO: room.y = clampf(p.get_window().size.y / p.get_window().content_scale_factor - 170.0, 240.0, room.y)
-	var beside := p.slim; custom_minimum_size = room; size = room; cols = int((room.x + GAP) / (LEAST + GAP)); cols = clampi(cols, 3 if Phone.on else 2, 3) if beside else maxi(4, cols); wide = (room.x - GAP * (cols - 1)) / cols; ShopCard.brief = false; ShopCard.across = wide - ShopCard.PAD * 2.0
+	var beside := p.slim; custom_minimum_size = room; size = room; cols = int((room.x + GAP) / (LEAST + GAP)); cols = clampi(cols, 2 if room.x < 560.0 else 3, 4) if Phone.tall_ else clampi(cols, 3 if Phone.on else 2, 3) if beside else maxi(4, cols); wide = (room.x - GAP * (cols - 1)) / cols; ShopCard.brief = false; ShopCard.across = wide - ShopCard.PAD * 2.0
 	head.size = Vector2(room.x, HEAD); head.mouse_filter = MOUSE_FILTER_IGNORE; head.draw.connect(_draw_head); roll.position = Vector2(-SIDE, HEAD); roll.size = Vector2(room.x + SIDE + 18.0, room.y - HEAD); roll.add_child(sheet); p._thin_bar(roll.get_v_scroll_bar()); sheet.mouse_filter = MOUSE_FILTER_PASS; sheet.draw.connect(_draw_sheet)
 	over.size = room; over.mouse_filter = MOUSE_FILTER_IGNORE; over.draw.connect(_draw_edges); sky.size = room
 	for c: Control in [roll, over, head, sky]: add_child(c)
 	many.chosen.connect(func() -> void: (game.feature("stats") as Stats).buy = ShopGoods.mode; panels.wants.emit("sound", "tick"); refresh()); add_child(many); var right := room.x
-	if p.fixed == Vector2.ZERO or beside: var x := Kit.Icon.new("close", "Close"); x.name = "Close"; x.pressed.connect(func() -> void: if beside: p.wants.emit("shop", false) else: p.shut()); add_child(x); x.size = x.custom_minimum_size; x.position = Vector2(room.x - 34.0, 0); right -= 46.0; if Phone.on: x.size = Vector2(48, 44); x.position = Vector2(room.x - 42.0, 0)
+	if (p.fixed == Vector2.ZERO or beside) and not Phone.tall_: var x := Kit.Icon.new("close", "Close"); x.name = "Close"; x.pressed.connect(func() -> void: if beside: p.wants.emit("shop", false) else: p.shut()); add_child(x); x.size = x.custom_minimum_size; x.position = Vector2(room.x - 34.0, 0); right -= 46.0; if Phone.on: x.size = Vector2(48, 44); x.position = Vector2(room.x - 42.0, 0)
 	many.reset_size(); many.position = Vector2(right - many.size.x, 1.0); many.minimum_size_changed.connect(func() -> void: many.reset_size(); if Phone.on and beside: _low() else: many.position.x = right - many.size.x)
 	if beside: jump = ShopBits.Jump.new(); jump.position = Vector2(0, 1.0 if Phone.on else HEAD + 5.0); jump.chosen.connect(_jump); add_child(jump)
 	if beside: pill = Kit.Pill.new(); pill.name = "Best"; pill.custom_minimum_size = Vector2(0, 38); pill.size_flags_vertical = SIZE_SHRINK_BEGIN; pill.fs = 15; pill.tooltip_text = Hud.words.next_buy.tip; pill.focus_mode = FOCUS_NONE; pill.pressed.connect(buy_next); add_child(pill); key_ = Kit.text(Hud.words.next_buy.key, 14, Pal.MUTED); add_child(key_); many.get_child(0).visible = room.x >= 580.0; if Phone.on: many.get_child(0).visible = false; key_.text = ""; pill.fs = 14; pill.button_down.connect(func() -> void: pill.held = 0.0); pill.button_up.connect(func() -> void: pill.held = -1.0)        # held down it goes on buying, like Space
@@ -61,7 +61,7 @@ func setup(g: Game, p: Panels) -> void:
 ## Beside the town the page is only as tall as what is on it, up to this.
 func tall(h: float) -> void:
 	line_ = HEAD + (_jumps() if jump else 0.0); if jump: jump.visible = line_ > HEAD if not Phone.on else bands.size() > 1 and _foot(); if Phone.on: head.queue_redraw()
-	room.y = h; custom_minimum_size = room; size = room; roll.position.y = line_; roll.size.y = h - line_ - (FOOT if _foot() else 0.0); over.size = room; sky.size = room; over.queue_redraw()
+	room.y = h; custom_minimum_size = room; size = room; roll.position.y = line_; roll.size.y = maxf(0.0, h - line_ - (FOOT if _foot() else 0.0)); over.size = room; sky.size = room; over.queue_redraw()
 	if pill: pill.visible = _foot(); key_.visible = pill.visible; pill.position = Vector2(0, h - FOOT + 6.0); key_.size = key_.get_minimum_size(); pill.size = Vector2(room.x - key_.size.x - 12.0, 38); key_.position = Vector2(room.x - key_.size.x, h - FOOT + 15.0)
 	if Phone.on and pill: _low()
 ## On a phone the choice of how many stands beside the button at the foot, and the sections where the title was.

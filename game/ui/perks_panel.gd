@@ -13,10 +13,13 @@ var ready_ := false
 
 
 func setup(p: Perks, to: Panels) -> void:
-	perks = p; panels = to; var w: Dictionary = p.data.words; var mine: Dictionary = Hud.words.move; add_theme_constant_override("separation", 12); to.custom_minimum_size.x = 920; to._head(mine.perk_head, " "); var head := to.body.get_child(-1); to.body.move_child(head, 0); sub = head.get_child(0).get_child(1)
+	perks = p; panels = to; var w: Dictionary = p.data.words; var mine: Dictionary = Hud.words.move; add_theme_constant_override("separation", 12 if not Phone.tall_ else 10); if not Phone.tall_: to.custom_minimum_size.x = 920
+	to._head(mine.perk_head, " "); var head := to.body.get_child(-1); to.body.move_child(head, 0); sub = head.get_child(0).get_child(1)
+	if Phone.tall_: grid.cols = 2 if to.page.x >= 640.0 else 1; grid.tall = 174.0
 	bar = to._scroll(grid, 0.0); add_child(bar); ready_ = p.game.can_prestige(); var h := Kit.row(8); add_child(h)
-	if ready_: var back := Kit.button(w.back_rebuild, "soft", 14); back.custom_minimum_size.y = 36; back.pressed.connect(func() -> void: to.open("rebuild")); h.add_child(back)
-	h.add_child(Kit.push()); refund = Kit.button("", "quiet", 14); refund.pressed.connect(func() -> void: if perks.refund(): refresh()); h.add_child(refund); h.visible = ready_
+	if ready_: var back := Kit.button(w.back_rebuild, "soft", 14); back.custom_minimum_size.y = 44 if Phone.tall_ else 36; back.pressed.connect(func() -> void: to.open("rebuild")); h.add_child(back)
+	h.add_child(Kit.push()); refund = Kit.button("", "quiet", 14); if Phone.tall_: refund.custom_minimum_size.y = 44
+	refund.pressed.connect(func() -> void: if perks.refund(): refresh()); h.add_child(refund); h.visible = ready_
 	refresh(); to.live.append(refresh)
 
 
@@ -33,7 +36,7 @@ func refresh() -> void:
 
 
 func _room() -> void:
-	var w := get_window() if is_inside_tree() else panels.get_window(); var most := w.size.y / w.content_scale_factor - (112.0 if perks.game.settings.strip else 44.0) - 142.0; var need := grid.rows() * (TALL + grid.gap) - grid.gap; bar.custom_minimum_size.y = minf(need, most); bar.get_child(0).add_theme_constant_override("margin_right", 10 if need > most else 0)
+	var w := get_window() if is_inside_tree() else panels.get_window(); var most := panels.page.y - (130.0 if ready_ else 80.0) if Phone.tall_ else w.size.y / w.content_scale_factor - (112.0 if perks.game.settings.strip else 44.0) - 142.0; var need := grid.rows() * (grid.tall + grid.gap) - grid.gap; bar.custom_minimum_size.y = minf(need, maxf(160.0, most)); bar.get_child(0).add_theme_constant_override("margin_right", 6 if Phone.tall_ else (10 if need > most else 0))
 
 
 class Card extends PanelContainer:
@@ -41,10 +44,10 @@ class Card extends PanelContainer:
 	func _init(of: PerksPanel, perk: Dictionary) -> void:
 		page = of; p = perk; set_process(false); mouse_filter = MOUSE_FILTER_PASS; add_theme_stylebox_override("panel", Kit.level("card", 12, 11)); var v := Kit.col(0); add_child(v); var h := Kit.row(11); v.add_child(h); var pic := Thumb.new(p.id, Vector2(72, 54)); pic.radius = 3.0; h.add_child(pic)
 		var t := Kit.col(4); t.size_flags_horizontal = SIZE_EXPAND_FILL; t.size_flags_vertical = SIZE_SHRINK_CENTER; h.add_child(t); var name_ := Kit.wrap(p.name, 15, Pal.CREAM, "bold"); name_.add_theme_constant_override("line_spacing", -2); t.add_child(name_); pips = Pips.new(p.price.size()); t.add_child(pips); v.add_child(Kit.gap(0, 7)); line = Kit.wrap("", 14, Pal.MUTED); line.add_theme_constant_override("line_spacing", -1); v.add_child(line); v.add_child(PageBits.down())
-		buy.custom_minimum_size = Vector2(0, 34); buy.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_child(buy); done = PageBits.mark(Hud.words.move.perk_spent, true); v.add_child(done); buy.pressed.connect(_take)
+		buy.custom_minimum_size = Vector2(0, 44 if Phone.tall_ else 34); buy.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_child(buy); done = PageBits.mark(Hud.words.move.perk_spent, true); v.add_child(done); buy.pressed.connect(_take)
 	func _take() -> void:
 		if not page.perks.learn(p.id): return
-		page.panels.wants.emit("sound", "goal"); if page.perks.game.settings.motion: shine = 1.0; set_process(true)
+		Phone.buzz("good"); page.panels.wants.emit("sound", "goal"); if page.perks.game.settings.motion: shine = 1.0; set_process(true)
 		page.refresh()
 	func refresh() -> void:
 		var perks := page.perks; var w: Dictionary = perks.data.words; var n := int(perks.levels[p.id]); var full := perks.full(p); var can := perks.can_buy(p)

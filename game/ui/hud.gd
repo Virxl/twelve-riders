@@ -81,13 +81,23 @@ class Coins extends Control:
 ## The bar on top of the window: who you are, your rank, your gold and what comes in, and the settings.
 class Bar extends Control:
 	static var TALL := 48.0 if Phone.on else 56.0
+	const LOW := 56.0        # on a phone held upright: the gold with what comes in under it, and the picture without the name
+	var stack: Control; var upright := false
 	var game: Game; var cash := Kit.text("0", 36, Color("fff0c8"), "serif"); var rate := Kit.text("", 18, Pal.EMBER, "bold"); var purse := Kit.row(9); var who := Button.new(); var badge := PrestigePage.Mine.new(); var settings: Kit.Icon; var was := ""; var shut := false        # shut: the x of a page stands in the corner
 	func setup(g: Game) -> void:
 		game = g; mouse_filter = MOUSE_FILTER_STOP; Hud._bare(who); who.focus_mode = FOCUS_NONE; who.tooltip_text = Hud.words.class_page.change; who.position = Vector2(8, 0 if Phone.on else 4); add_child(who); add_child(badge); badge.position.y = 2 if Phone.on else 6; badge.visible = false
 		purse.add_child(Kit.Bundle.new(1.0)); purse.add_child(cash); purse.add_child(rate); add_child(purse); for c: Control in [cash, rate]: c.size_flags_vertical = SIZE_SHRINK_CENTER
 		settings = Kit.Icon.new("settings", Phone.word("Settings  (6)")); settings.focus_mode = FOCUS_NONE; settings.scale = Vector2(1.2, 1.2); settings.size = settings.custom_minimum_size; add_child(settings); resized.connect(_fit)
+	## Turned from one way to the other the same things stand in another order.
+	func turn() -> void:
+		if upright == Phone.tall_: return
+		upright = Phone.tall_; if stack == null: stack = Kit.col(-7); stack.size_flags_vertical = SIZE_SHRINK_CENTER; purse.add_child(stack)
+		var to: Control = stack if upright else purse
+		for c: Control in [cash, rate]: c.get_parent().remove_child(c); to.add_child(c); c.size_flags_vertical = SIZE_SHRINK_CENTER
+		cash.add_theme_font_size_override("font_size", 28 if upright else 36); rate.add_theme_font_size_override("font_size", 14 if upright else 18); was = ""
 	func _fit() -> void:
-		settings.position = Vector2(size.x - 60.0, 9); if Phone.on: settings.position = Vector2(size.x - Phone.edge.z - (106.0 if shut else 54.0), 5); who.position.x = Phone.edge.x + 8.0
+		if upright: var y := Phone.edge.y; who.position = Vector2(8, y + 4); badge.position = Vector2(60, y + 6); purse.position = Vector2(110.0 if badge.visible else 66.0, y + 1); purse.size = Vector2(0, 54); settings.position = Vector2(size.x - 54.0, y + 8); return
+		settings.position = Vector2(size.x - 60.0, 9); if Phone.on: settings.position = Vector2(size.x - Phone.edge.z - (106.0 if shut else 54.0), 5); who.position = Vector2(Phone.edge.x + 8.0, 0 if Phone.on else 4); badge.position.y = 2 if Phone.on else 6
 		purse.position = Vector2(who.position.x + who.size.x + (58.0 if badge.visible else 16.0), 2 if Phone.on else 6); purse.size = Vector2(0, 44); badge.position.x = who.position.x + who.size.x + 6.0
 	## Where the free part of the bar begins: right of the gold, and always the same while the numbers run.
 	func end() -> float: return purse.position.x + maxf(350.0, purse.size.x) + 18.0
@@ -97,6 +107,7 @@ class Bar extends Control:
 		was = key; for c in who.get_children(): who.remove_child(c); c.queue_free()
 		var m: Dictionary = g.members()[0]; m.i = 0; who.add_child(Kit.Face.new(m, 46)); (who.get_child(0) as Control).position = Vector2(3, 1); (who.get_child(0) as Control).size = Vector2(46, 46)
 		var name_: String = str(g.me.name) if g.me.name != "" else "You"; var under: String = title if title != "" else g.role_name(g.me.role); var wide := 0.0
+		if upright: who.size = Vector2(52, 48); who.queue_redraw(); _fit(); return
 		for q: Array in [[name_, 16, Pal.CREAM, "bold", 3], [under, 14, PageBits.GOLD if title != "" else Pal.MUTED, "sans", 24]]: var l := Kit.text(q[0], q[1], q[2], q[3]); l.position = Vector2(58, q[4]); who.add_child(l); wide = maxf(wide, l.get_minimum_size().x)
 		for l: Node in who.get_children().slice(1): (l as Label).clip_text = true; (l as Label).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; (l as Label).size = Vector2(minf(wide, 170.0) + 2.0, 22)
 		who.size = Vector2(66.0 + minf(wide, 170.0), 48); who.queue_redraw(); _fit()

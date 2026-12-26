@@ -18,10 +18,26 @@ var opened := false                   # Android has been asked once by itself; a
 func setup(on: Start) -> void:
 	start = on; set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_STOP; visible = false; z_index = 5
 	var dark := ColorRect.new(); dark.color = Color(0.02, 0.03, 0.08, 0.72); dark.mouse_filter = MOUSE_FILTER_IGNORE; add_child(dark); dark.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var mid := CenterContainer.new(); mid.mouse_filter = MOUSE_FILTER_IGNORE; add_child(mid); mid.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	box = PanelContainer.new(); box.add_theme_stylebox_override("panel", Start.board()); box.custom_minimum_size.x = 540; mid.add_child(box); var v := Kit.col(12); box.add_child(Kit.pad(v, 28, 22, 28, 24))
+	var mid: Control
+	if Phone.tall_:
+		var dock := VBoxContainer.new(); dock.mouse_filter = MOUSE_FILTER_IGNORE; dock.alignment = BoxContainer.ALIGNMENT_END; mid = dock
+	else:
+		var cc := CenterContainer.new(); cc.mouse_filter = MOUSE_FILTER_IGNORE; mid = cc
+	add_child(mid); mid.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	box = PanelContainer.new(); var st: StyleBox = Panels.Backing.new(Pal.AREAS.settings, 18) if Phone.tall_ else Start.board()
+	box.add_theme_stylebox_override("panel", st); box.custom_minimum_size.x = 0 if Phone.tall_ else 540
+	if Phone.tall_: box.size_flags_horizontal = SIZE_EXPAND_FILL
+	mid.add_child(box); var v := Kit.col(12); box.add_child(Kit.pad(v, 18 if Phone.tall_ else 28, 22, 18 if Phone.tall_ else 28, (22 + ceili(Phone.edge.w)) if Phone.tall_ else 24))
+	if Phone.tall_: box.add_child(Panels.Grip.new())
+	title.add_theme_font_size_override("font_size", 24 if Phone.tall_ else 30)
 	v.add_child(title); line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(line); bar.custom_minimum_size.y = 16; bar.draw.connect(func() -> void: PageBits.bar(bar, Rect2(Vector2.ZERO, bar.size), u.share(), Pal.GOLD)); v.add_child(bar); v.add_child(small)
-	var h := Kit.row(12); v.add_child(h); h.add_child(Kit.push()); no = Kit.button("", "soft", 16); yes = Kit.button(w["get"], "go", 16); for b: Button in [no, yes]: b.custom_minimum_size = Vector2(130, 42); h.add_child(b)
+	var h := Kit.row(12); v.add_child(h)
+	if not Phone.tall_: h.add_child(Kit.push())
+	no = Kit.button("", "soft", 16); yes = Kit.button(w["get"], "go", 16)
+	for b: Button in [no, yes]:
+		b.custom_minimum_size = Vector2(0 if Phone.tall_ else 130, 52 if Phone.tall_ else 42)
+		if Phone.tall_: b.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(no); h.add_child(yes)
 	no.pressed.connect(func() -> void: u.later = true; hide()); yes.pressed.connect(func() -> void: u.go(); if u.state == Updater.STUCK and Updater.phone and not u.asks: u.later = true; hide())
 	u.changed.connect(_look); _look()
 

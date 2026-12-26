@@ -99,6 +99,13 @@ class Tab extends Button:
 		if mark: draw_circle(Vector2(size.x + 8, 10), 4, Pal.EMBER, true, -1, true)
 
 
+## On a phone an action in the member sheet is easy to brush by mistake.
+static func action(word: String, kind: String, do_it: Callable) -> Button:
+	if Phone.tall_:
+		var ask := Sure.new(word, word + "?", kind); ask.yes.connect(do_it); return ask
+	var b := Kit.button(word, kind); b.pressed.connect(do_it); return b
+
+
 ## For what cannot be taken back: the first click asks, the second does it.
 class Sure extends Button:
 	signal yes

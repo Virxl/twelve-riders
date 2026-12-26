@@ -11,7 +11,7 @@ const START := 0.30                     # its health when this begins: the rest 
 const CAP := [[0.0, 1.0], [4.6, 1.0], [6.4, 0.88], [9.0, 0.76], [12.6, 0.60], [13.7, 0.40], [16.0, 0.32], [18.6, 0.14], [LAST, 0.0]]        # how much of that the boss has left at least
 
 class Actor:
-	var p: Person; var z := 1.0; var role := 0; var pose := "stand"; var path: Array[Vector2] = []; var speed := 120.0; var then := Callable(); var n := 0; var home := Vector2.ZERO; var busy := false; var hop := 0.0; var web := 0.0
+	var p: Person; var z := 1.0; var role := 0; var pose := "stand"; var path: Array[Vector2] = []; var speed := 120.0; var then := Callable(); var n := 0; var home := Vector2.ZERO; var busy := false; var hop := 0.0; var web := 0.0; var push: Tween
 
 var words: Dictionary = Phone.read("res://world/raid_show.json")
 var w: World
@@ -95,12 +95,13 @@ func _step(d: float) -> void:
 
 ## Follows its aim without a jerk.
 func _camera(d: float) -> void:
-	var o := 2.0 / soft; var x := o * d; var e := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x); var off := cam - aim; var q := (cam_v + off * o) * d; cam_v = (cam_v - q * o) * e; cam = aim + (off + q) * e; w.look(Vector2(cam.x, cam.y), cam.z)
+	var to := aim if not _slim() else _fit(aim); var o := 2.0 / soft; var x := o * d; var e := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x); var off := cam - to; var q := (cam_v + off * o) * d; cam_v = (cam_v - q * o) * e; cam = to + (off + q) * e; w.look(Vector2(cam.x, cam.y), cam.z)
 func look(x: float, y: float, z: float, time := 0.5) -> void: track = Callable(); aim = Vector3(x, y, z); soft = time
 
 
 ## The health bar stays at the top of the picture, wherever the camera goes.
 func _place_bar() -> void:
+	if _slim(): var u := _unit(); var wide := _wide(); var k := minf(1.1, (wide - 36.0) / (Bar.WIDE + 30.0)); bar.scale = Vector2.ONE * k * u; bar.position = (w as Vista).lens.position + Vector2(wide / 2.0, Phone.edge.y + 40.0 * k) * u; return        # as wide as the glass, below the camera hole
 	if w is Vista: var r: Rect2 = (w as Vista).lens; var k: float = r.size.y / (w as Vista).frame.size.y; bar.scale = Vector2.ONE * k * (w as Vista).frame.size.y / 720.0; bar.position = r.position + Vector2(r.size.x * 0.5, r.size.y * 0.052)
 	else: bar.scale = Vector2.ONE * 0.5; bar.position = Vector2(w.tower_x - 330.0, 16.0)
 
@@ -113,10 +114,56 @@ func _gang() -> void:
 	for i in w.gang.size():
 		var q: Dictionary = w.gang[i]; var a := Actor.new(); a.n = i; a.role = clampi(int(q.get("role", KNIGHT)), 0, 2) if int(q.get("role", -1)) >= 0 else KNIGHT; a.z = w.ps * (0.95 + 0.10 * Pal.hash1(i * 5.7))
 		a.p = Person.new().setup(q.name, q.cloak, q.flame, i, q.get("look", {})); a.p.lamp.visible = false; a.p.scale = Vector2(a.z, a.z); cast.add_child(a.p); gang.append(a); rows[a.role].append(a); _arm(a, true)
-	me = gang[0]; var x := 20.0; var i := 0
+	me = gang[0]; _line_up(rows)
+func _line_up(rows: Array) -> void:
+	var x := 20.0; var i := 0
 	for r: int in [KNIGHT, MAGE, RANGER]:
 		for a: Actor in rows[r]: a.home = Vector2(edge - x * m, w.ground + [22.0, 7.0, 15.0][i % 3] * deep); x += [31.0, 34.0, 33.0][r]; i += 1
 		if not rows[r].is_empty(): x += 26.0
+	if not _slim(): return
+	var back_ := edge; for a in gang: back_ = minf(back_, a.home.x)
+	var f := (w as Vista).frame; var room := (f.size.x - (_right() - edge) if w.motion else edge - f.position.x) - ASIDE * m; var k := minf(1.0, (room - 20.0 * m) / maxf(1.0, edge - 20.0 * m - back_))        # many people stand closer together, so that none is outside
+	for a in gang: a.home.x = edge - 20.0 * m - (edge - 20.0 * m - a.home.x) * k
+
+
+# ---- on a phone held upright
+
+const ASIDE := 56.0                      # so much is left free beside the last of them
+## The glass is narrow, and high enough for anything. So the camera shows what matters now from side to side, whatever the scene asks for.
+func _slim() -> bool: return Phone.tall_ and w is Vista
+func _wide() -> float: var g := get_window(); return g.size.x / g.content_scale_factor
+## How much of the world one unit on the glass is.
+func _unit() -> float: return (w as Vista).lens.size.x / _wide()
+func _right() -> float: return w.tower_x + w.tower.span().y * w.ts + 46.0
+func _x(a: Actor) -> float: return a.home.x if a.path.is_empty() else a.p.position.x
+## What has to be in the picture, from left to right: first the guild, then the boss, then both, and from the big blow on every place where a bag can lie.
+func _needs() -> Vector2:
+	var r := Vector2(edge - 20.0 * m, _right())
+	if clock >= 1.9 and clock < 3.9: return r
+	if clock < 1.9: r = Vector2(INF, -INF)
+	for a in gang: r = Vector2(minf(r.x, _x(a) - ASIDE * m), maxf(r.y, _x(a) + ASIDE * m))
+	return r if clock < 11.9 else Vector2(minf(r.x, edge - 262.0 * m), maxf(r.y, edge + 282.0 * m))
+func _fit(a: Vector3) -> Vector3:
+	if a.z <= 1.0005: return a        # all of it, at the end
+	var f := (w as Vista).frame.size; var r := _needs(); var z := clampf(minf(minf(f.x / (r.y - r.x), a.z * 1.15), f.y / (w.tower.top() * w.ts + 240.0)), 1.001, 1.9); var half := f.x / z / 2.0
+	return Vector3((r.x + r.y) / 2.0 if r.y - r.x >= half * 2.0 else clampf(a.x, r.y - half, r.x + half), a.y, z)
+## The phone was turned: the same moment on the new glass. Nothing that counts changes.
+func turned() -> void:
+	if clock < LAST + 2.2:
+		var was: Array = gang.map(func(a: Actor) -> float: return a.home.x); var rows := [[], [], []]; for a in gang: rows[a.role].append(a)
+		var mine := me.home; _line_up(rows); if clock > 18.0: me.home = mine        # the last blow is on its way
+		for i in gang.size():
+			var a := gang[i]; if a.busy: continue
+			if a.push and a.path.is_empty(): a.push.kill(); a.push = null; a.p.position.x = a.home.x; continue
+			a.p.position.x += a.home.x - was[i]; if not a.path.is_empty(): a.path[-1].x += a.home.x - was[i]
+	if not w.motion:
+		for b in bags: if b.has_meta("place"): b.position = _lies(b.get_meta("place")); b.foot = b.position.y
+	if track.is_valid(): aim = track.call()
+	cam = Vector3(w.middle().x, w.middle().y, 1.0) if not w.motion or not going or aim.z <= 1.0005 else _fit(aim) if _slim() else aim
+	cam_v = Vector3.ZERO; if aim.z <= 1.0005: aim = cam
+	w.look(Vector2(cam.x, cam.y), cam.z); _clear_view(); _place_bar()
+## The large tree at the side would stand in front of the last bag.
+func _clear_view() -> void: if _slim(): (w as Vista).near.trees.visible = false
 
 
 ## What they fight with. A sword or a bow only if Person knows how to draw it.
@@ -140,7 +187,7 @@ func _move(a: Actor, d: float) -> void:
 func walk(a: Actor, to: Array[Vector2], speed: float, then := Callable()) -> void: a.path = to; a.speed = speed; a.then = then
 func face(a: Actor, way: float) -> void: a.p.scale.x = absf(a.p.scale.x) * way
 func shout(s: String, who: Node2D, up: float, long := 1.2) -> void:
-	var b := Shout.new(); b.s = s; b.who = who; b.up = up * m; b.k = m; over.add_child(b); b.place(self); var t := tween(); b.scale = Vector2.ZERO; t.tween_property(b, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); t.tween_interval(long); t.tween_property(b, "modulate:a", 0.0, 0.2); t.tween_callback(b.queue_free)
+	var b := Shout.new(); b.s = s; b.who = who; b.up = up * m; b.k = m if not _slim() else maxf(m, 1.25 * _unit()); over.add_child(b); b.place(self); var t := tween(); b.scale = Vector2.ZERO; t.tween_property(b, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); t.tween_interval(long); t.tween_property(b, "modulate:a", 0.0, 0.2); t.tween_callback(b.queue_free)
 func part(i: int, line := "") -> void: w.scene_line.emit(words.parts[i], line)
 ## A sound by its new name, or an older one while the new one is not there.
 func cue(k: String, or_: String) -> void: w.cue.emit(k if k in Sound.KINDS else or_)
@@ -186,7 +233,7 @@ func shove(far: float) -> void:
 	for a in gang:
 		if a.busy or not a.path.is_empty(): continue
 		var x := a.home.x - far * m * (0.7 if a.role == KNIGHT else 0.35) * (0.7 + 0.6 * Pal.hash1(a.n * 2.3)); if "kick" in a.p: a.p.kick = 1.0
-		var t := tween(); t.tween_property(a.p, "position:x", x, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD); t.tween_interval(0.35); t.tween_property(a.p, "position:x", a.home.x, 0.5)
+		var t := tween(); a.push = t; t.tween_property(a.p, "position:x", x, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD); t.tween_interval(0.35); t.tween_property(a.p, "position:x", a.home.x, 0.5)
 		for i in 3: front.dust(a.p.position, Vector2(randf_range(10, 60), randf_range(-20, -4)) * m, 7.0, 0.6)
 func shake(a: float) -> void: w.shake = a if w is Vista else a * 0.4
 
@@ -322,15 +369,19 @@ func _done() -> void:
 
 ## With moving pictures off: three still ones, long enough to click the bags.
 func _still() -> void:
-	w.folk.hide(); bar.modulate.a = 1.0
+	w.folk.hide(); bar.modulate.a = 1.0; _clear_view()
 	for a in gang: a.p.position = a.home; a.pose = ["shoot", "cast", "block"][a.role]
 	_show_still(); at_(0.2, part.bind(0, info.tower)); at_(1.4, func() -> void: hp = START * 0.4; part(1))
 	at_(2.6, func() -> void:
 		part(2, info.tower); hp = 0.0; bar.hide(); w.tower.show_state(shape, 1.0, 10, true, week); w.cue.emit("blast"); cue("win", "bell"); glow.modulate.a = 0.30; rays.a = 1.0; w.set_front(w.W + 260.0); w.set_lit(1.0); w.town.set_lit(24)
 		for a in gang: a.pose = "cheer"
-		for i in bags_left: _bag(door, Vector2(w.tower_x + (-250.0 + 62.0 * i) * m, w.ground + (24.0 + 7.0 * (i % 2)) * deep), 0.0, 99.0)
+		for i in bags_left: _bag(door, _lies(i), 0.0, 99.0); bags[-1].set_meta("place", i)
 		_show_still())
 	at_(11.0, _done)
+## Where a bag lies then. Upright they have all of the glass, in two rows, so that a finger finds each of them.
+func _lies(i: int) -> Vector2:
+	if not _slim(): return Vector2(w.tower_x + (-250.0 + 62.0 * i) * m, w.ground + (24.0 + 7.0 * (i % 2)) * deep)
+	var f := (w as Vista).frame; return Vector2(lerpf(f.position.x + 62.0, f.end.x - 62.0, i / 9.0), w.ground + (18.0 + 34.0 * (i % 2)) * deep)
 func _show_still() -> void: for a: Actor in gang: a.p.pose(a.pose, 0.3)
 
 
@@ -344,7 +395,7 @@ func _bag(from: Vector2, to: Vector2, long: float, life: float) -> void:
 
 ## The bag at this place, or null.
 func bag_at(p: Vector2) -> Stuff.MoneyBag:
-	var best: Stuff.MoneyBag = null; var near := Stuff.MoneyBag.EASY
+	var best: Stuff.MoneyBag = null; var near := Stuff.MoneyBag.EASY if not _slim() else maxf(Stuff.MoneyBag.EASY, 26.5 * _unit())        # a finger is as large on every glass
 	for b in bags: var far := (p - b.position - Vector2(0, -13.0 * b.m)).length(); if far < near and not b.taken: best = b; near = far
 	return best
 

@@ -223,7 +223,7 @@ func _taken(id: String, i: int) -> void:
 func _part(id: String, t: float) -> void:
 	if not s.players.has(id): return
 	if s.clans.has(s.players[id].clan): var k: ClanServer.Clan = s.clans[s.players[id].clan]; k.g.act(id, "leave", {}, t); s._touched(k); if k.g.members.is_empty(): s._end(k)
-	s.players[id].erase("account"); s.players[id].key = "-"; s.players_dirty = true        # no key has this hash: nobody is this player again
+	s.players[id].erase("account"); s.players[id].key = "-"; s.players[id].erase("given"); s._call(id, "")        # no key has this hash: nobody is this player again, and the name goes too
 
 
 # ---- time

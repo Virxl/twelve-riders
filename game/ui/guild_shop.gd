@@ -6,6 +6,17 @@ var page: GuildPage; var guild: Guild; var u: Dictionary; var cards: Array[Item]
 
 func setup(p: GuildPage, z: Vector2) -> void:
 	page = p; guild = p.guild; u = p.u; add_theme_constant_override("separation", 8); var high := minf(z.y, 700.0); var daily: Array = GuildState.data.shop.filter(func(i: Dictionary) -> bool: return i.has("daily")); var rest: Array = GuildState.data.shop.filter(func(i: Dictionary) -> bool: return not i.has("daily")); var room := high - 2.0 * 24.0 - 3.0 * 8.0
+	if Phone.tall_:
+		var h := Kit.row(8); add_child(h); h.add_child(Kit.text(u.shop, 20, Pal.CREAM, "serif")); h.add_child(Kit.push()); p.coins(h)
+		var v := Kit.col(10); add_child(GuildBits.scroll(p.panels, v))
+		for list: Array in [daily, rest]:
+			var today := list == daily; v.add_child(Kit.text(u.shop_sub if today else u.shop_more, 16, Pal.CREAM, "bold"))
+			var grid := GridContainer.new(); grid.columns = (3 if z.x >= 640 else 1) if today else (3 if z.x >= 640 else 2)
+			for k in ["h_separation", "v_separation"]: grid.add_theme_constant_override(k, 10)
+			v.add_child(grid)
+			for i: Dictionary in list:
+				var c := Item.new(self, i, Vector2(0, 98 if today else 180)); cards.append(c); grid.add_child(GuildBits.wide(c))
+		return
 	for q: Array in [[u.shop_sub, daily, floorf(room * (0.44 if high > 430.0 else 0.5)), 12.0], [u.shop_more, rest, floorf(room * (0.56 if high > 430.0 else 0.5)), 10.0]]:
 		var l := Kit.text(q[0], 16, Pal.CREAM, "bold"); l.custom_minimum_size.y = 24; add_child(l); var h := Kit.row(int(q[3])); add_child(h); var w := floorf((z.x - q[3] * (q[1].size() - 1)) / q[1].size()); for i: Dictionary in q[1]: var c := Item.new(self, i, Vector2(w, q[2])); cards.append(c); h.add_child(c)
 
@@ -18,7 +29,16 @@ class Item extends PanelContainer:
 	var tab: GuildShop; var item: Dictionary; var id := ""; var says: Label; var left: Label; var buy: Button; var pic: Pic; var price := -1
 	func _init(of: GuildShop, i: Dictionary, z: Vector2) -> void:
 		tab = of; item = i; id = i.id; custom_minimum_size = z; mouse_filter = MOUSE_FILTER_PASS; var u := of.u; add_theme_stylebox_override("panel", PageBits.lit(12, 9)); buy = Buy.new(int(i.price)); buy.pressed.connect(_press)
-		if i.has("daily"):
+		if Phone.tall_ and i.has("daily"):
+			var row := Kit.row(10); var slim := of.page.room().x >= 640; var col := Kit.col(0)
+			if slim: add_child(col); col.add_child(row); row.alignment = BoxContainer.ALIGNMENT_CENTER
+			else: add_child(row); row.add_child(GuildBits.middle(col))
+			pic = Pic.new(of, i, 64); row.add_child(pic); row.move_child(pic, 0); GuildBits.wide(col)
+			col.add_child(Kit.wrap(i.name, 16, Pal.CREAM, "bold")); says = Kit.wrap("", 14, Pal.MUTED); col.add_child(says); left = Kit.wrap("", 14, Pal.MUTED); col.add_child(left)
+			buy.custom_minimum_size.x = 108
+			if slim: col.add_child(PageBits.down()); col.add_child(Kit.gap(0, 6)); col.add_child(buy)
+			else: row.add_child(GuildBits.middle(buy))
+		elif i.has("daily"):
 			var h := Kit.row(14); add_child(h); pic = Pic.new(of, i, minf(z.y - 18.0, z.x * 0.30)); h.add_child(pic); var v := Kit.col(0); h.add_child(GuildBits.wide(v)); v.add_child(Kit.wrap(i.name, 17 if not Phone.on else 15, Pal.CREAM, "bold")); says = Kit.wrap("", 14, Pal.MUTED); v.add_child(says); v.add_child(PageBits.down()); left = Kit.text("", 14, Pal.MUTED); v.add_child(left); v.add_child(Kit.gap(0, 5)); v.add_child(buy)
 		else:
 			var v := Kit.col(0); add_child(v); pic = Pic.new(of, i, clampf(z.y - 116.0, 36.0, 120.0)); pic.size_flags_horizontal = SIZE_SHRINK_CENTER; v.add_child(pic); v.add_child(Kit.gap(0, 4)); v.add_child(PageBits.centred(RaidBits.short(Kit.text(i.name, 15, Pal.CREAM, "bold")))); left = PageBits.centred(RaidBits.short(Kit.text("", 14, Pal.MUTED))); v.add_child(left); v.add_child(PageBits.down()); v.add_child(buy)
@@ -47,7 +67,7 @@ class Item extends PanelContainer:
 ## The button with the price in clan coins.
 class Buy extends Button:
 	var cost := 0; var can := false; var word := ""
-	func _init(n: int) -> void: cost = n; custom_minimum_size = Vector2(80, Phone.tall(36.0, 40.0)); mouse_default_cursor_shape = CURSOR_POINTING_HAND; Kit.paint(self, "wait")
+	func _init(n: int) -> void: cost = n; custom_minimum_size = Vector2(80, 46.0 if Phone.tall_ else Phone.tall(36.0, 40.0)); mouse_default_cursor_shape = CURSOR_POINTING_HAND; Kit.paint(self, "wait")
 	func put(s: String, ok: bool, tip: String) -> void:
 		tooltip_text = tip; if s == word and ok == can: return
 		word = s; can = ok; Kit.paint(self, "soft" if s != "" else "pay" if ok else "wait"); queue_redraw()

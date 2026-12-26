@@ -40,8 +40,9 @@ func setup(g: Game, all: Array) -> void:
 
 func _fit() -> void:
 	low = Phone.on and size.y < 700.0; var z := Vector2(1280, 720); var e := Phone.edge; if low: z = Vector2(size.x - maxf(16.0, e.x) - maxf(16.0, e.z), size.y - e.y - e.w)
+	if Phone.tall_: low = true; z = Vector2(minf(size.x - 32.0, 560.0), size.y - e.y - e.w - 20.0)
 	var other := z != stage.size; stage.size = z; card = Vector2(300, 420); high = 196.0; if low: card = Vector2(minf(300.0, floorf((z.x - 32.0) / 3.0)), z.y - 168.0); high = z.y - 372.0
-	stage.position = (((size - z) / 2) if not low else Vector2(maxf(16.0, e.x), e.y)).round(); stage.queue_redraw(); if other and not busy and page in ["title", "maker", "opening", "account", "form", "spare", "bring"]: _build()
+	stage.position = (((size - z) / 2) if not low else Vector2(maxf(16.0, e.x), e.y) if not Phone.tall_ else Vector2((size.x - z.x) / 2, e.y + 10.0)).round(); stage.queue_redraw(); if other and not busy and page in ["title", "maker", "opening", "account", "form", "spare", "bring"]: _build()
 
 
 func open(p: String) -> void:
@@ -73,6 +74,7 @@ func _at(c: Control, x: float, y: float, w := 0.0, h := 0.0) -> Control:
 # ---- your characters
 
 func _title() -> void:
+	if Phone.tall_: _title_tall(); return
 	var mid := stage.size.x / 2; var big := 76 if not low else 40
 	var back := Shade.new(); back.mouse_filter = MOUSE_FILTER_IGNORE; _at(back, -700, -20, 2680, 210 if not low else 130)
 	var t := Kit.text("Guildmoor", big, Color("fff3d6"), "serif"); var wide := Kit.serif().get_string_size(t.text, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x; var x := mid - wide / 2; t.add_theme_color_override("font_shadow_color", Color(0.02, 0.04, 0.12, 0.75)); t.add_theme_constant_override("shadow_outline_size", 3); t.add_theme_constant_override("shadow_offset_y", 3); t.add_theme_constant_override("shadow_offset_x", 0); _at(t, x, 14 if not low else 5)
@@ -86,6 +88,32 @@ func _title() -> void:
 	var q := Kit.button(words.title.quit, "soft", 15); q.pressed.connect(func() -> void: chosen.emit("quit", {})); _at(q, mid - 50, 632 if not low else stage.size.y - 48, 100, Phone.tall(38.0)); var ver := Kit.text((Hud.words.update.done if Updater.just_done() else Hud.words.update.here) % Updater.now_(), 14, Pal.GOOD if Updater.just_done() else Pal.MUTED); ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _at(ver, mid - 200 if not low else 0.0, 682 if not low else stage.size.y - 36, 400 if not low else 260, 22); if low: ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_who_am_i()
 	if first_: _take.call_deferred(first_)
+
+
+## The same on a phone held upright: the name in the sky, the town in the middle, and your characters below each other where the thumb is. Android has its own way out, so there is no button for it.
+func _title_tall() -> void:
+	var z := stage.size; var back := Shade.new(); back.mouse_filter = MOUSE_FILTER_IGNORE; _at(back, -700, -20, 2680, 250); var big := 58; var t := Kit.text("Guildmoor", big, Color("fff3d6"), "serif"); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; t.add_theme_color_override("font_shadow_color", Color(0.02, 0.04, 0.12, 0.75)); t.add_theme_constant_override("shadow_outline_size", 3); t.add_theme_constant_override("shadow_offset_y", 3); t.add_theme_constant_override("shadow_offset_x", 0); _at(t, 0, 58, z.x, 74); _at(Rule.new(), z.x / 2 - 170, 138, 340, 16)
+	var here := range(cast.size()).filter(func(i: int) -> bool: return cast[i] != null); here.sort_custom(func(a: int, b: int) -> bool: return cast[a].last_seen > cast[b].last_seen)
+	var sub := Kit.text(words.title.choose if not here.is_empty() else words.title.none, 17, Pal.CREAM); if _broken(): sub.text = words.title.broken; sub.add_theme_color_override("font_color", Pal.EMBER)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _at(sub, 0, 158, z.x, 28)
+	var ver := Kit.text((Hud.words.update.done if Updater.just_done() else Hud.words.update.here) % Updater.now_(), 14, Pal.GOOD if Updater.just_done() else Pal.CREAM); ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ver.add_theme_color_override("font_shadow_color", Color(0.02, 0.04, 0.12, 0.8)); ver.add_theme_constant_override("shadow_outline_size", 4); _at(ver, 0, z.y - 24, z.x, 22)
+	var y := z.y - 36.0; var first_: Button
+	if here.size() < cast.size(): y -= 58.0; first_ = Kit.button(words.title["new"], "go" if here.is_empty() else "soft", 18); first_.pressed.connect(_new); _at(first_, 0, y, z.x, 58); y -= 12.0
+	here.reverse(); for i: int in here: y -= 132.0; var b := _row(i, y); y -= 12.0; if i == here[-1]: first_ = b
+	_who_am_i()
+	if first_: _take.call_deferred(first_)
+
+
+## One character as a row: a small picture, who it is, and the way in. A tap anywhere on it plays.
+func _row(i: int, y: float) -> Button:
+	var g: Game = cast[i]; var act := func() -> void: _play(i)
+	var z := Vector2(stage.size.x, 132); var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", board()); _at(p, 0, y, z.x, z.y); p.gui_input.connect(func(e: InputEvent) -> void: if e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT and Rect2(Vector2.ZERO, p.size).has_point(e.position): act.call())
+	var h := Kit.row(14); h.mouse_filter = MOUSE_FILTER_IGNORE; var m := Kit.pad(h, 11, 11, 12, 11); m.mouse_filter = MOUSE_FILTER_IGNORE; p.add_child(m); var s := Vector2(104, 110); var stand := Control.new(); stand.custom_minimum_size = s; stand.clip_contents = true; stand.mouse_filter = MOUSE_FILTER_IGNORE; h.add_child(stand); var land := Vale.new(); land.size = s; stand.add_child(land)
+	var pic := Person.Portrait.new(s, 2.6, Vector2(s.x / 2 - 2.0, 101.0)); pic.size = s; stand.add_child(pic); pic.show_person(Person.new().setup("", Pal.CLOAKS[g.me.cloak], Pal.FLAMES[g.me.flame], 0, g.members()[0].look).armed(), 0.0, false); stand.add_child(edge_(s, Color("a5854a")))
+	var v := Kit.col(1); v.mouse_filter = MOUSE_FILTER_IGNORE; v.size_flags_horizontal = SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(v); var n := Kit.text(g.me.name if g.made else words.title.unnamed, 22, Pal.CREAM, "serif"); n.clip_text = true; n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; v.add_child(n)
+	var was := Kit.row(6); was.mouse_filter = MOUSE_FILTER_IGNORE; v.add_child(was); if g.made: was.add_child(Kit.Mark.new(words.maker.classes[g.me.role].emblem, GOLD, 18))
+	was.add_child(Kit.text(words.maker.classes[g.me.role].name if g.made else words.title.unnamed_help, 15, Pal.CREAM)); var foe := Kit.text(Hud.words.title.next % g.week_info((g.feature("raid") as Raid).target()).tower, 14, Pal.MUTED); foe.clip_text = true; foe.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; v.add_child(foe); var wins := g.road.size(); if wins > 0: v.add_child(Kit.text(Hud.words.title.raid if wins == 1 else Hud.words.title.raids % wins, 14, Pal.MUTED))
+	var w := Kit.col(6); w.mouse_filter = MOUSE_FILTER_IGNORE; w.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(w); var b := Kit.button(words.title.play if g.made else words.title.finish, "go", 17); b.custom_minimum_size = Vector2(104, 54); b.pressed.connect(act); w.add_child(b); var d := Kit.button(words.title.delete, "quiet", 14); d.custom_minimum_size = Vector2(104, 46); d.pressed.connect(func() -> void: _sure(i)); w.add_child(d); return b
 
 
 ## A panel that can be clicked anywhere; the button on it does the same.
@@ -181,7 +209,7 @@ func _base() -> String: return (get_parent() as Node).get("base")
 
 ## Asks before a character is deleted. Nothing else can be pressed meanwhile.
 func _sure(i: int) -> void:
-	var over := ColorRect.new(); over.color = Color(0.025, 0.045, 0.11, 0.62); var at := (stage.size - Vector2(440, 160)) / 2; over.position = -stage.position; over.size = size; stage.add_child(over)
+	var over := ColorRect.new(); over.color = Color(0.025, 0.045, 0.11, 0.62); var wide := minf(440.0, stage.size.x); var at := (stage.size - Vector2(wide, 160)) / 2; over.position = -stage.position; over.size = size; stage.add_child(over)
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", Kit.panel()); var v := Kit.col(10); p.add_child(Kit.pad(v, 26, 22, 26, 22)); p.add_child(Kit.Trim.new()); v.add_child(Kit.text(words.title.sure % (cast[i].me.name if cast[i].made else words.title.this), 22, Pal.CREAM, "serif")); v.add_child(Kit.wrap(w_().lost if Account.owns(cast[i].path) else words.title.lost, 15, Pal.CREAM)); v.add_child(Kit.gap(0, 4)); var h := Kit.row(10); v.add_child(h); h.add_child(Kit.push())
 	var no := Kit.button(words.title.no, "soft", 15); no.pressed.connect(func() -> void: p.queue_free(); over.queue_free(); no_ = null); no_ = no; h.add_child(no)
 	var yes := Kit.button(words.title.delete, "go", 15); yes.pressed.connect(func() -> void:
@@ -189,7 +217,7 @@ func _sure(i: int) -> void:
 			yes.disabled = true; var r := await Account.one.drop(i, (cast[i].feature("guild") as Guild).link.me); if not r.ok: no.pressed.emit(); _tell(r.why); return
 		if cast[i].remove(): page = "gone"; chosen.emit("deleted", {})
 		else: OS.alert(words.title.stuck, "Guildmoor"))
-	h.add_child(yes); _at(p, at.x, at.y, 440, 0); (func() -> void: p.size = Vector2(440, 0)).call_deferred(); no.grab_focus.call_deferred()
+	h.add_child(yes); _at(p, at.x, at.y, wide, 0); (func() -> void: p.size = Vector2(wide, 0)).call_deferred(); no.grab_focus.call_deferred()
 
 
 # ---- a new character
@@ -226,6 +254,8 @@ class Role extends Button:
 		var l := Kit.wrap("%s\n%s" % [c.raid, c.daily], 14, Pal.CREAM); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.add_theme_constant_override("line_spacing", 5); l.position = Vector2(6, 88); l.size = Vector2(z.x - 12, 60); add_child(l)
 		if z.y < 150.0: mark_.position = Vector2(10, 6); mark_.scale = Vector2(0.8, 0.8); label.position = Vector2(12, 2); l.position.y = 36        # on a short phone the sign stands beside the name
 		for sig: Signal in [mouse_entered, mouse_exited, focus_entered, focus_exited]: sig.connect(queue_redraw)
+	## Three beside each other on a phone held upright: the sign and the name small, the words in as many lines as they need.
+	func narrow() -> void: mark_.position = Vector2(z.x / 2 - 12, 6); mark_.scale = Vector2(0.8, 0.8); label.position.y = 28; label.add_theme_font_size_override("font_size", 19); var l: Label = get_child(2); l.position = Vector2(4, 58); l.size = Vector2(z.x - 8, z.y - 60); l.add_theme_constant_override("line_spacing", 0)
 	func put(yes: bool) -> void: on = yes; label.add_theme_color_override("font_color", Pal.EMBER if yes else Pal.CREAM); mark_.c = Pal.EMBER if yes else Pal.MUTED; mark_.queue_redraw(); queue_redraw()
 	func _draw() -> void:
 		var near := is_hovered() or has_focus(); var s := Kit.flat(Color("2c3a68") if on else Color("263258") if near else Color("1f2849"), 8, Pal.EMBER if on else Pal.CREAM if near else Color("55659a")); if on: s.set_border_width_all(2)
@@ -234,6 +264,7 @@ class Role extends Button:
 
 func _maker() -> void:
 	if who.is_empty(): shuffle(true)
+	if Phone.tall_: _maker_tall(); return
 	if low: _maker_low(); return
 	var m: Dictionary = words.maker; var mine: Dictionary = Hud.words.maker; var top := Shade.new(); top.mouse_filter = MOUSE_FILTER_IGNORE; _at(top, -700, -20, 2680, 150)
 	var t := Kit.text(m.title, 40, Color("fff3d6"), "serif"); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _at(t, 340, 30, 600, 52)
@@ -260,6 +291,19 @@ func _maker_low() -> void:
 	var y := 68.0 + Little.Z.y * f + 10.0; _at(Kit.text(m.get("role", "Class"), 17, Pal.CREAM, "bold"), x, y); y += 28.0
 	littles.clear(); for i in 3: var b := Role.new(m.classes[i], Vector2(floorf((w - 20.0) / 3.0), minf(164.0, foot - 12.0 - y))); b.pressed.connect(func() -> void: who.role = i; _dress(true)); _at(b, x + i * (w + 10.0) / 3.0, y, b.z.x, b.z.y); littles.append(b)
 	var back := Kit.button(m.back, "soft", 16); back_ = back; again_ = again; back.pressed.connect(func() -> void: open("title")); _at(back, 16, foot, 140, 48); go = Kit.button(m.go, "go", 20); go.pressed.connect(_set_out); _at(go, s.x - 316.0, foot, 300, 48); _dress(true)
+
+
+## And held upright: the person on top, then the name, the look and the class, and the way on at the foot. The person gets whatever height is left.
+func _maker_tall() -> void:
+	var m: Dictionary = words.maker; var s := stage.size; var x := 14.0; var w := s.x - x * 2.0; var top := Shade.new(); top.mouse_filter = MOUSE_FILTER_IGNORE; _at(top, -700, -20, 2680, 120)
+	var t := Kit.text(m.title, 28, Color("fff3d6"), "serif"); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _at(t, 0, 0, s.x, 40); var p := Panel.new(); p.add_theme_stylebox_override("panel", board()); p.mouse_filter = MOUSE_FILTER_IGNORE; _at(p, 0, 46, s.x, s.y - 46.0)
+	var f := (w - 30.0) / 6.0 / Little.Z.x; var foot := s.y - 70.0; var role := 158.0; var y := foot - 14.0 - role; var at_role := y; y -= 28.0; _at(Kit.text(m.get("role", "Class"), 17, Pal.CREAM, "bold"), x, y); y -= Little.Z.y * f + 12.0; var at_look := y; y -= 48.0; var at_shuffle := y; y -= 60.0; var at_name := y
+	var z := Vector2(w, maxf(110.0, at_name - 72.0)); var stand := Control.new(); stand.clip_contents = true; stand.mouse_filter = MOUSE_FILTER_IGNORE; _at(stand, x, 60, z.x, z.y); var land := Vale.new(0.18); land.size = z; stand.add_child(land); var k := minf(1.0, z.y / 372.0); view_ = Person.Portrait.new(z, 7.6 * k, Vector2(z.x / 2 - 6.0, z.y - 28.0 * k)); view_.size = z; stand.add_child(view_); stand.add_child(edge_(z, Color("a5854a")))
+	var e := GuildBits.field(16, "", 20, 50.0); name_edit = e; e.text = who.name; e.text_changed.connect(func(n: String) -> void: who.name = n; _ready_()); e.text_submitted.connect(func(_s: String) -> void: e.release_focus()); var l := Kit.text(m.name, 15, Pal.MUTED, "bold"); _at(l, x, at_name + 14.0); var lw := l.get_minimum_size().x + 12.0; _at(e, x + lw, at_name, w - lw, 50)
+	_at(Kit.text(m.get("look", "Look"), 17, Pal.CREAM, "bold"), x, at_shuffle + 11.0); var again := Kit.button(Hud.words.maker.shuffle, "soft", 14); again.pressed.connect(func() -> void: Phone.buzz("turn"); shuffle(); _dress(true)); _at(again, s.x - x - 140.0, at_shuffle, 140, 44)
+	people.clear(); for i in 6: var b := Little.new(); b.pressed.connect(func() -> void: Phone.buzz("turn"); picked = i; _dress()); _at(b, x + i * (w + 6.0) / 6.0, at_look, Little.Z.x, Little.Z.y); b.scale = Vector2(f, f); people.append(b)
+	littles.clear(); for i in 3: var b := Role.new(m.classes[i], Vector2(floorf((w - 16.0) / 3.0), role)); b.pressed.connect(func() -> void: Phone.buzz("turn"); who.role = i; _dress(true)); _at(b, x + i * (w + 8.0) / 3.0, at_role, b.z.x, b.z.y); b.narrow(); littles.append(b)
+	var back := Kit.button(m.back, "soft", 16); back_ = back; again_ = again; back.pressed.connect(func() -> void: open("title")); _at(back, x, foot, 116, 56); go = Kit.button(m.go, "go", 19); go.pressed.connect(_set_out); _at(go, x + 126.0, foot, w - 126.0, 56); _dress(true)
 
 
 ## Show who is chosen. again also draws the six again, in the clothes of the class.
@@ -343,9 +387,11 @@ func again(all: Array) -> void:
 ## On the title, in the corner: log in, or who is.
 func _who_am_i() -> void:
 	var a := Account.one; if a == null: return
-	var b := Kit.button(w_().login if a.user == "" else a.shown, "soft", 15); b.pressed.connect(func() -> void: open("account")); var z := Vector2(150, Phone.tall(38.0)); _at(b, stage.size.x - z.x - (24.0 if not low else 0.0), 24 if not low else 8, z.x, z.y)
+	var b := Kit.button(w_().login if a.user == "" else a.shown, "soft", 15); b.pressed.connect(func() -> void: open("account")); var z := Vector2(150, Phone.tall(38.0)); if Phone.tall_: z.x = minf(200.0, maxf(110.0, b.get_minimum_size().x)); b.clip_text = true
+	_at(b, stage.size.x - z.x - (24.0 if not low else 0.0), 24 if not low else 8, z.x, z.y)
 	if a.user == "": return
-	var t := Kit.text(w_().fetching if a.fetching else w_().linked if a.linked else w_().unlinked, 13, Pal.CREAM); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; _at(t, stage.size.x - 224.0 - (24.0 if not low else 0.0), (24 if not low else 8) + z.y + 4.0, 224, 20)
+	var t := Kit.text(w_().fetching if a.fetching else w_().linked if a.linked else w_().unlinked, 13 if not Phone.tall_ else 14, Pal.CREAM); t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; if Phone.tall_: _at(t, 0, 20, stage.size.x - z.x - 12.0, 20); return
+	_at(t, stage.size.x - 224.0 - (24.0 if not low else 0.0), (24 if not low else 8) + z.y + 4.0, 224, 20)
 
 
 ## Gets the newest state of a character before you play it. False if you cannot play it now.
@@ -376,10 +422,11 @@ static func short_of(r: Dictionary, content: Dictionary) -> String:
 ## A question over everything else. ways: what stands on each button, and what it does.
 static func ask_over(title: String, line: String, ways: Array) -> Control:
 	var o := ColorRect.new(); o.color = Color(0.025, 0.045, 0.11, 0.72); o.set_anchors_preset(PRESET_FULL_RECT); o.z_index = 50; o.mouse_filter = MOUSE_FILTER_STOP; var c := CenterContainer.new(); c.set_anchors_preset(PRESET_FULL_RECT); o.add_child(c)
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", Kit.panel()); p.custom_minimum_size.x = 460; c.add_child(p); var v := Kit.col(12); p.add_child(Kit.pad(v, 26, 22, 26, 22)); p.add_child(Kit.Trim.new())
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", Kit.panel()); p.custom_minimum_size.x = 460 if not Phone.tall_ else _glass() - 24.0; c.add_child(p); var v := Kit.col(12); p.add_child(Kit.pad(v, 26, 22, 26, 22)); p.add_child(Kit.Trim.new())
 	var t := Kit.wrap(title, 23, Pal.CREAM, "serif"); v.add_child(t); if line != "": v.add_child(Kit.wrap(line, 15, Pal.MUTED))
 	for i in ways.size(): var b := Kit.button(ways[i][0], "go" if i == 0 and ways.size() == 1 else "soft", 15); b.custom_minimum_size.y = Phone.tall(42.0); b.pressed.connect(ways[i][1]); v.add_child(b); if i == 0: _take.call_deferred(b)
 	return o
+static func _glass() -> float: var w := (Engine.get_main_loop() as SceneTree).root; return minf(584.0, w.size.x / w.content_scale_factor)
 func _tell(why: String) -> void:
 	if is_instance_valid(over_): over_.queue_free()
 	over_ = ask_over(w_().why.get(why, w_().why.unknown), "", [[w_().ok, func() -> void: over_.queue_free(); over_ = null]]); add_child(over_)
@@ -387,8 +434,8 @@ func _tell(why: String) -> void:
 
 ## A sheet in the middle, with a title. Everything goes below each other.
 func _sheet(title: String, wide_ := 460.0) -> VBoxContainer:
-	var c := CenterContainer.new(); c.mouse_filter = MOUSE_FILTER_IGNORE; _at(c, 0, 0, stage.size.x, stage.size.y); var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", board()); p.custom_minimum_size.x = wide_; c.add_child(p)
-	var v := Kit.col(8 if low else 10); var y := 14 if low else 24; p.add_child(Kit.pad(v, 28, y, 28, y)); v.add_child(Kit.text(title, 28 if low else 32, Color("fff3d6"), "serif")); return v
+	var c := CenterContainer.new(); c.mouse_filter = MOUSE_FILTER_IGNORE; _at(c, 0, 0, stage.size.x, stage.size.y); var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", board()); p.custom_minimum_size.x = wide_ if not Phone.tall_ else stage.size.x; c.add_child(p)
+	var v := Kit.col(8 if low else 10); var y := 24 if not low or Phone.tall_ else 14; var side := 28 if not Phone.tall_ else 20; p.add_child(Kit.pad(v, side, y, side, y)); v.add_child(Kit.text(title, 28 if low else 32, Color("fff3d6"), "serif")); return v
 func _line(v: Control, k: String, name_: String, most: int, secret := false) -> LineEdit:
 	v.add_child(Kit.text(name_, 14, Pal.MUTED, "bold")); var f := GuildBits.field(most, "", 18, 42.0); f.secret = secret and not seen_; f.text = typed.get(k, ""); f.caret_column = f.text.length(); f.size_flags_horizontal = SIZE_EXPAND_FILL; f.text_changed.connect(func(s: String) -> void: typed[k] = s; _can_go()); f.text_submitted.connect(func(_s: String) -> void:
 		if form == "unmake": f.release_focus()        # nobody deletes everything with Enter
@@ -413,7 +460,7 @@ func _back_from() -> void:
 
 func _enter() -> void:
 	page = "form"; var w := w_(); var v := _sheet(w.forms[form])
-	if form in ["login", "signup"] and not low: v.add_child(Kit.wrap(w.lines[form], 15, Pal.MUTED))
+	if form in ["login", "signup"] and (not low or Phone.tall_): v.add_child(Kit.wrap(w.lines[form], 15, Pal.MUTED))
 	if form == "unmake": v.add_child(Kit.wrap(w.lines.unmake, 15, Pal.EMBER))
 	if form in ["login", "signup", "recover"]: _line(v, "name", w.name, Login.NAME_MOST)
 	if form == "recover": _line(v, "code", w.code, 24)
@@ -422,6 +469,10 @@ func _enter() -> void:
 	err = Kit.wrap(w.why.get(wrong, w.why.unknown) if wrong != "" else w.short_pass if form in ["signup", "recover", "pass"] else "", 14, Pal.EMBER if wrong != "" else Pal.MUTED); err.visible = err.text != ""; v.add_child(err)
 	var h := Kit.row(10); v.add_child(h); var back := Kit.button(w.back, "soft", 15); back.custom_minimum_size = Vector2(110, Phone.tall(44.0)); back.pressed.connect(_back_from); back.disabled = waits; h.add_child(back)
 	main_ = Kit.button(w.waits if waits else w.goes[form], "go", 17); main_.custom_minimum_size.y = Phone.tall(44.0); main_.size_flags_horizontal = SIZE_EXPAND_FILL; main_.pressed.connect(_really if form == "unmake" else _send); h.add_child(main_); _can_go()
+	if form == "signup":
+		h = Kit.row(4); var say := Kit.text(w.accept, 14, Pal.MUTED); say.size_flags_vertical = SIZE_SHRINK_CENTER; if Phone.tall_: v.add_child(say); v.add_child(h)
+		else: v.add_child(h); h.add_child(say)
+		for q: Array in [[w.rules, "rules.html"], [w.privacy, "privacy.html"]]: var b := Kit.button(q[0], "quiet", 14); b.custom_minimum_size.y = Phone.tall(38.0); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func() -> void: OS.shell_open(Panels.SITE + q[1])); h.add_child(b)
 	if form != "login": return
 	h = Kit.row(10); v.add_child(h)
 	for q: String in ["signup", "recover"]: var b := Kit.button(w.links[q], "quiet", 15); b.custom_minimum_size.y = Phone.tall(38.0); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(_go_form.bind(q)); h.add_child(b)
@@ -487,7 +538,7 @@ func _bring() -> void:
 
 func _account() -> void:
 	var a := Account.one; var w := w_(); var v := _sheet(a.shown); v.add_child(Kit.wrap(w.yours, 15, Pal.MUTED)); if not a.linked: v.add_child(Kit.text(w.why.no_connection, 14, Pal.EMBER))
-	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); v.add_child(g); var ways := [[w.out_here, func() -> void: await a.logout(); open("title")], [w.out_others, _out_others], [w.forms["pass"], _go_form.bind("pass")], [w.forms.unmake, _go_form.bind("unmake")]]
+	var g := GridContainer.new(); g.columns = 2 if not Phone.tall_ else 1; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); v.add_child(g); var ways := [[w.out_here, func() -> void: await a.logout(); open("title")], [w.out_others, _out_others], [w.forms["pass"], _go_form.bind("pass")], [w.forms.unmake, _go_form.bind("unmake")]]
 	if not mine().is_empty() and a.chars.count(null) > 0: ways.append([w.bring_short, func() -> void: page = "bring"; _build()])
 	for i in ways.size(): var b := Kit.button(ways[i][0], "soft", 15); b.custom_minimum_size.y = Phone.tall(42.0); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.disabled = i > 0 and not a.linked; b.pressed.connect(ways[i][1]); g.add_child(b)
 	var back := Kit.button(w.back, "go", 16); back.custom_minimum_size.y = Phone.tall(44.0); back.pressed.connect(_back_from); v.add_child(back)

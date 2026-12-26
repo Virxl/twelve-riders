@@ -98,7 +98,8 @@ var frame := Rect2(0, 0, 1280, 720)
 var frame_px := Vector2i(1280, 720)
 var lens := Rect2(0, 0, 1280, 720)        # what the camera shows of it; the same, unless a raid goes on
 func fit(seen: Rect2, px: Vector2i) -> void:
-	var still := lens == frame; frame = seen; frame_px = px; if still: lens = frame
+	var still := lens == frame; var new_ := frame != seen; frame = seen; frame_px = px; if still: lens = frame
+	if new_ and Phone.on and show_: show_.turned()        # a phone is turned in the middle of a raid
 	weather.fit(frame); _aim()
 
 

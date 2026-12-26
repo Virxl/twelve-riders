@@ -1,3 +1,5 @@
 __pycache__/
 /Guildhold.exe
 /Guildhold.*.exe
+/game/android/
+*.aab

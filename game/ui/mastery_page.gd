@@ -15,7 +15,16 @@ func _notification(what: int) -> void: if what == NOTIFICATION_PREDELETE: for c:
 
 
 func setup(of: Improve, p: Panels, z: Vector2) -> void:
-	f = of; panels = p; add_theme_constant_override("separation", 10); var u: Dictionary = Improve.mastery.ui; var h := Kit.row(20); h.custom_minimum_size.y = HEAD; add_child(h); var a := Kit.col(0); a.alignment = ALIGNMENT_CENTER; a.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(a); a.add_child(many)
+	f = of; panels = p; add_theme_constant_override("separation", 10 if not Phone.tall_ else 8); var u: Dictionary = Improve.mastery.ui
+	if Phone.tall_:
+		var a := Kit.col(2); a.size_flags_horizontal = SIZE_EXPAND_FILL; add_child(a); a.add_child(many)
+		var help := Kit.wrap(u.help, 14, Pal.MUTED); a.add_child(help)
+		sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT; a.add_child(sum)
+		grid.cols = 2 if z.x >= 640.0 else 1; grid.tall = 120.0
+		var bar := p._scroll(grid, maxf(160.0, z.y - 104.0)); bar.size_flags_vertical = SIZE_EXPAND_FILL; add_child(bar); bar.get_v_scroll_bar().custom_minimum_size.x = 5; bar.get_child(0).add_theme_constant_override("margin_right", 6)
+		for k in range(Rules.STATIONS - 1, -1, -1): var c := Card.new(); c.setup(self, k); cards.append(c)
+		var list: Array[Control] = []; list.assign(cards); grid.put(list); refresh(); return
+	var h := Kit.row(20); h.custom_minimum_size.y = HEAD; add_child(h); var a := Kit.col(0); a.alignment = ALIGNMENT_CENTER; a.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(a); a.add_child(many)
 	var help := Kit.text(u.help, 14, Pal.MUTED); RaidBits.short(help); help.tooltip_text = u.help; a.add_child(help); sum.size_flags_vertical = SIZE_SHRINK_CENTER; h.add_child(sum)
 	grid.cols = clampi(int((z.x + 10.0) / WIDE), 2, 5); var bar := p._scroll(grid, z.y - HEAD - 10.0); add_child(bar); bar.get_v_scroll_bar().custom_minimum_size.x = 5; bar.get_child(0).add_theme_constant_override("margin_right", 10)
 	for k in range(Rules.STATIONS - 1, -1, -1): var c := Card.new(); c.setup(self, k); cards.append(c)        # the newest business first: it earns most
@@ -37,9 +46,12 @@ class Card extends Control:
 	const PIC := 84.0
 	var page: MasteryPage; var k := 0; var was := []; var n := 0; var on := false; var known := false; var line := ""; var pic: Thumb; var meter := PageBits.Meter.new(6.0); var button := Kit.button(Improve.mastery.ui.take, "soft", 14)
 	func setup(of: MasteryPage, station: int) -> void:
-		page = of; k = station; mouse_filter = MOUSE_FILTER_PASS; pic = Thumb.new("s%d" % k, Vector2(PIC, MasteryPage.TALL - SIDE * 2.0)); pic.position = Vector2(SIDE, SIDE); pic.mouse_filter = MOUSE_FILTER_IGNORE; add_child(pic); add_child(meter); meter.motion = page.f.game.settings.motion; add_child(button); button.pressed.connect(func() -> void: page.take(k)); resized.connect(_fit)
+		page = of; k = station; mouse_filter = MOUSE_FILTER_PASS; var ph := 120.0 if Phone.tall_ else MasteryPage.TALL; pic = Thumb.new("s%d" % k, Vector2(PIC, ph - SIDE * 2.0)); pic.position = Vector2(SIDE, SIDE); pic.mouse_filter = MOUSE_FILTER_IGNORE; add_child(pic); add_child(meter); meter.motion = page.f.game.settings.motion; add_child(button); button.pressed.connect(func() -> void: page.take(k)); resized.connect(_fit)
 	func _left() -> float: return PIC + SIDE * 2.0 + 2.0
-	func _fit() -> void: var x := _left(); var w := size.x - x - SIDE; meter.position = Vector2(x, 64); meter.size = Vector2(w, 6); var tall := Phone.tall(30.0, 40.0); button.size = Vector2(w, tall); button.position = Vector2(x, size.y - tall - (SIDE if not Phone.on else 6.0)); queue_redraw()
+	func _fit() -> void:
+		var x := _left(); var w := size.x - x - SIDE
+		if Phone.tall_: meter.position = Vector2(x, 58); meter.size = Vector2(w, 6); button.size = Vector2(w, 44.0); button.position = Vector2(x, size.y - 50.0); queue_redraw(); return
+		meter.position = Vector2(x, 64); meter.size = Vector2(w, 6); var tall := Phone.tall(30.0, 40.0); button.size = Vector2(w, tall); button.position = Vector2(x, size.y - tall - (SIDE if not Phone.on else 6.0)); queue_redraw()
 	func show_() -> void:
 		var i := page.f; var u: Dictionary = Improve.mastery.ui; n = i.star(k); on = i.training == k and n < Improve.top(); known = i.can_learn(k) or n >= Improve.top(); var s: String = u.next % Perks.about(i.star_left(k) * 60.0) if on else u.full if n >= Improve.top() else u.later if not known else ""
 		var share := i.star_share(k); meter.put(share, was.is_empty()); meter.tint(Pal.GOOD if n >= Improve.top() else Pal.GOLD); var x := [n, on, known, s]; if x == was: return

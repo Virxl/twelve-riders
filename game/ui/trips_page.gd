@@ -12,6 +12,7 @@ var tiles: Array[Place] = []
 var grid := PageBits.Tiles.new(3, LEAST)
 var main_ := Kit.col(int(GAP))       # both lists
 var large: Large                     # one place, chosen
+var large_sheet: Panels
 var got := {}                        # slot: what has just been collected
 
 
@@ -19,26 +20,50 @@ func _notification(what: int) -> void: if what == NOTIFICATION_PREDELETE: for c:
 
 
 func setup(of: Trips, p: Panels, z: Vector2) -> void:
-	f = of; panels = p; custom_minimum_size = z; add_child(main_); main_.size = z; main_.custom_minimum_size = z; var h := Kit.row(int(GAP)); main_.add_child(h)
+	f = of; panels = p; custom_minimum_size = z
+	if Phone.tall_: _setup_tall(z); return
+	add_child(main_); main_.size = z; main_.custom_minimum_size = z; var h := Kit.row(int(GAP)); main_.add_child(h)
 	for i in f.out.size(): var s := Slot.new(); s.setup(self, i); h.add_child(s); slots.append(s)
 	var tall := z.y - SLOT - GAP; grid.tall = clampf(floorf((tall - GAP) / 2.0), LEAST, MOST); var bar := p._scroll(grid, tall); bar.get_v_scroll_bar().custom_minimum_size.x = 5; main_.add_child(bar); bar.get_child(0).add_theme_constant_override("margin_right", 10 if grid.tall * 2.0 + GAP > tall + 1.0 else 0)
 	for q: Dictionary in Trips.places: var t := Place.new(); t.setup(self, q); tiles.append(t)
 	var list: Array[Control] = []; list.assign(tiles); grid.put(list); f.known.seen = true; refresh()
 
 
+## Upright: stacked active slots above a 1- or 2-col lair grid; tapping a place opens the planner sheet.
+func _setup_tall(z: Vector2) -> void:
+	var v := Kit.col(8); v.size_flags_horizontal = SIZE_EXPAND_FILL
+	var help := Kit.wrap(Trips.ui.help, 14, Pal.MUTED); v.add_child(help)
+	var slot_grid := GridContainer.new(); slot_grid.columns = 2 if z.x >= 640.0 else 1; slot_grid.add_theme_constant_override("h_separation", 8); slot_grid.add_theme_constant_override("v_separation", 8); v.add_child(slot_grid)
+	for i in f.out.size(): var s := Slot.new(); s.setup(self, i); slot_grid.add_child(s); slots.append(s)
+	grid.cols = 3 if z.x >= 640.0 else 2 if z.x >= 440.0 else 1; grid.tall = 126.0
+	for q: Dictionary in Trips.places: var t := Place.new(); t.setup(self, q); tiles.append(t)
+	var list: Array[Control] = []; list.assign(tiles); grid.put(list); v.add_child(grid)
+	var bar := panels._scroll(v, maxf(180.0, z.y)); bar.get_child(0).add_theme_constant_override("margin_right", 6); add_child(bar); bar.set_anchors_and_offsets_preset(PRESET_FULL_RECT); f.known.seen = true; refresh()
+
+
 func refresh() -> void:
-	for s in slots: s.show_()
-	for t in tiles: t.show_()
-	if large: large.show_()
+	for s in slots: if is_instance_valid(s): s.show_()
+	for t in tiles: if is_instance_valid(t): t.show_()
+	if is_instance_valid(large): large.show_()
 
 
 func choose(p: Dictionary) -> void:
+	if Phone.tall_ and panels.pop != null:
+		if p.is_empty():
+			if is_instance_valid(large_sheet): large_sheet.shut()
+			_put_away(); refresh(); return
+		if not panels.pop.closed.is_connected(_put_away): panels.pop.closed.connect(_put_away)
+		panels.pop.sheet(str(p.name), "", func(col: VBoxContainer, sheet: Panels) -> void:
+			large_sheet = sheet; var l := Large.new(); large = l; col.add_child(l); l.setup_tall(self, p, sheet.page); sheet.live.append(func() -> void: if is_instance_valid(l): l.show_()))
+		return
 	if large: large.queue_free(); remove_child(large); large = null
 	main_.visible = p.is_empty(); if p.is_empty(): refresh(); return
 	large = Large.new(); add_child(large); large.setup(self, p, custom_minimum_size)
+## However the sheet was closed: pulled down, with the back button or by sending them off.
+func _put_away() -> void: large = null; large_sheet = null
 func collect(i: int) -> void:
 	var x := f.collect(i); if x.is_empty(): return
-	got[i] = Trips.ui.got % f.says(x); panels.wants.emit("sound", "goal"); panels.wants.emit("save", null)
+	Phone.buzz("good"); got[i] = Trips.ui.got % f.says(x); panels.wants.emit("sound", "goal"); panels.wants.emit("save", null)
 	if x.has("rare"):
 		var map: bool = x.rare.id == "map"; var name_: String = Trips.ui.found_map % str(Trips.place(f.last[i].place).name) if map else Trips.ui.chest % Kit.num(x.rare.gold); got[i] += ", " + (Trips.ui.map if map else name_.left(1).to_lower() + name_.substr(1)); f._news(Trips.ui.found % name_, Trips.ui.found_line % int(Trips.data.map) if map else Trips.ui.found_more)
 	refresh(); slots[i].flash()
@@ -101,6 +126,7 @@ class Slot extends Control:
 			pics.clear(); for q: String in who: var c := Pet.Portrait.new(q, Vector2(30, 30)); add_child(c); pics.append(c)
 			_fit()
 		if now_ == [state, title, line, small]: return
+		if Phone.tall_: custom_minimum_size.y = 108.0 if state in ["back", "again"] else 60.0 if state == "free" else 96.0        # as much as is in it: the button needs its own line
 		button.visible = state in ["back", "again"]; meter.visible = state in ["way", "shut"]; meter.tint(Pal.FAINT if state == "shut" else Pal.GOLD); if state != now_[0]: Kit.paint(button, "go" if state == "back" else "soft")
 		tooltip_text = line if state == "again" or state == "free" else ""; queue_redraw()
 	func flash() -> void: if page.f.game.settings.motion: shine = 1.0; set_process(true)
@@ -149,7 +175,7 @@ func note(p: Dictionary) -> String:
 # ---- one place, large
 
 class Large extends HBoxContainer:
-	var page: TripsPage; var p := {}; var who: Array = []; var free := -1; var key := []; var stand := Control.new(); var clocks: Array[Button] = []; var chips: Array[Chip] = []; var hint: Label; var pay: Label; var gold: Label; var luck: Label; var go: Button; var back: Button
+	var page: TripsPage; var p := {}; var who: Array = []; var free := -1; var key := []; var stand := Control.new(); var clocks: Array[Button] = []; var chips: Array[Chip] = []; var hint: Label; var pay: Label; var gold: Label; var luck: Label; var go: Button; var back: Button; var tall_ := false; var stand_w := 0.0; var stand_h := 0.0
 	func setup(of: TripsPage, q: Dictionary, z: Vector2) -> void:
 		page = of; p = q; who = of.f.team(p); size = z; custom_minimum_size = z; add_theme_constant_override("separation", 16); var w := floorf(z.x * (0.42 if not Phone.on else 0.34)); var pic := Control.new(); pic.custom_minimum_size = Vector2(w, z.y); pic.clip_contents = true; add_child(pic)
 		var view := View.new(int(p.lair), Vector2(w, z.y)); view.set_anchors_preset(PRESET_FULL_RECT); pic.add_child(view); stand.set_anchors_preset(PRESET_FULL_RECT); stand.mouse_filter = MOUSE_FILTER_IGNORE; pic.add_child(stand); stand.draw.connect(_frame)
@@ -163,6 +189,22 @@ class Large extends HBoxContainer:
 		t.put(list); hint = Kit.wrap("", 14, Pal.MUTED) if not Phone.on else RaidBits.short(Kit.text("", 14, Pal.MUTED)); v.add_child(hint); var more := Kit.row(8); v.add_child(more); more.add_child(GearIcon.new(p.mat, 28.0)); pay = Kit.text("", 17, PageBits.GOLD, "bold"); more.add_child(pay); more.add_child(Kit.gap(6)); more.add_child(Kit.Coin.new(18.0)); gold = Kit.text("", 17, PageBits.GOLD, "bold"); more.add_child(gold)
 		luck = Kit.wrap("", 14, Pal.CREAM) if not Phone.on else RaidBits.short(Kit.text("", 14, Pal.CREAM)); v.add_child(luck); v.add_child(PageBits.down()); var foot := Kit.row(8); v.add_child(foot); back = Kit.button(Trips.ui.back, "soft", 15); back.custom_minimum_size = Vector2(96, Phone.tall(42.0, 42.0)); back.pressed.connect(func() -> void: page.choose({})); foot.add_child(back)
 		go = Kit.button("", "go", 17); go.custom_minimum_size.y = Phone.tall(42.0, 42.0); go.size_flags_horizontal = SIZE_EXPAND_FILL; go.pressed.connect(_send); foot.add_child(go); show_()
+	## Upright planner inside a bottom sheet: compact lair banner on top, thumb-friendly Send at the foot.
+	func setup_tall(of: TripsPage, q: Dictionary, z: Vector2) -> void:
+		tall_ = true; page = of; p = q; who = of.f.team(p); size_flags_horizontal = SIZE_EXPAND_FILL; stand_w = z.x; stand_h = 128.0
+		var v := Kit.col(10); v.size_flags_horizontal = SIZE_EXPAND_FILL; add_child(v)
+		var pic := Control.new(); pic.custom_minimum_size = Vector2(z.x, stand_h); pic.clip_contents = true; v.add_child(pic)
+		var view := View.new(int(p.lair), Vector2(z.x, stand_h)); view.set_anchors_preset(PRESET_FULL_RECT); pic.add_child(view); stand.set_anchors_preset(PRESET_FULL_RECT); stand.mouse_filter = MOUSE_FILTER_IGNORE; pic.add_child(stand); stand.draw.connect(_frame)
+		var h := Kit.row(6); v.add_child(h)
+		for k in Trips.times.size(): var b := Kit.button(Trips.times[k].name, "soft", 15); b.custom_minimum_size = Vector2(56, 44); b.size_flags_horizontal = SIZE_EXPAND_FILL; b.pressed.connect(func() -> void: page.f.time = k; page.panels.wants.emit("sound", "tick"); show_()); h.add_child(b); clocks.append(b)
+		var mine: Array = Pets.all.filter(func(x: Dictionary) -> bool: return page.f.pets().has(x.id)); mine.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.id in p.good and b.id not in p.good) if (a.id in p.good) != (b.id in p.good) else Pets.all.find(a) < Pets.all.find(b))
+		var cols := maxi(4, mini(6, int((z.x + 6.0) / 76.0))); var t := PageBits.Tiles.new(cols, 62.0, 6.0); var list: Array[Control] = []
+		for x: Dictionary in mine: var c := Chip.new(); c.setup(self, x.id); chips.append(c); list.append(c)
+		t.put(list); v.add_child(t)
+		hint = Kit.wrap("", 14, Pal.MUTED); v.add_child(hint)
+		var more := Kit.row(8); v.add_child(more); more.add_child(GearIcon.new(p.mat, 28.0)); pay = Kit.text("", 17, PageBits.GOLD, "bold"); more.add_child(pay); more.add_child(Kit.gap(8)); more.add_child(Kit.Coin.new(18.0)); gold = Kit.text("", 17, PageBits.GOLD, "bold"); more.add_child(gold)
+		luck = Kit.wrap("", 14, Pal.CREAM); v.add_child(luck)
+		go = Kit.button("", "go", 17); go.custom_minimum_size.y = 56; go.size_flags_horizontal = SIZE_EXPAND_FILL; go.pressed.connect(_send); v.add_child(go); show_()
 	func turn(id_: String) -> void:
 		if id_ in who: who.erase(id_)
 		elif who.size() < int(Trips.data.most): who.append(id_)
@@ -179,9 +221,13 @@ class Large extends HBoxContainer:
 		go.disabled = free < 0 or who.is_empty(); go.text = u.busy if free < 0 else u.send % Trips.times[f.time].name
 		if fresh:
 			for c in stand.get_children(): c.queue_free()
-			var z := minf(stand.size.x if stand.size.x > 1.0 else page.custom_minimum_size.x * 0.34, 480.0) / 3.4; var tall := page.custom_minimum_size.y; var w: float = floorf(page.custom_minimum_size.x * (0.42 if not Phone.on else 0.34)); for i in who.size(): var c := Pet.Portrait.new(who[i], Vector2(z, z)); c.position = Vector2(w * 0.5 + (i - who.size() * 0.5) * z * 1.02, tall * 0.93 - z * 0.87 - (6.0 if i % 2 == 1 else 0.0)); stand.add_child(c)
+			var sw := stand_w if tall_ else (stand.size.x if stand.size.x > 1.0 else page.custom_minimum_size.x * 0.34); var sh := stand_h if tall_ else page.custom_minimum_size.y
+			var z := minf(sh * 0.56, sw / 3.4) if tall_ else minf(sw, 480.0) / 3.4; var w: float = sw if tall_ else floorf(page.custom_minimum_size.x * (0.42 if not Phone.on else 0.34))
+			for i in who.size(): var c := Pet.Portrait.new(who[i], Vector2(z, z)); c.position = Vector2(w * 0.5 + (i - who.size() * 0.5) * z * 1.02, sh * 0.93 - z * 0.87 - (6.0 if i % 2 == 1 else 0.0)); stand.add_child(c)
 	func _frame() -> void:
-		var b := Kit.flat(Color(0, 0, 0, 0), 8, Pal.GOLD_D); b.draw_center = false; stand.draw_style_box(b, Rect2(Vector2.ZERO, stand.size)); TripsPage.word(stand, Vector2(14, 30), p.name, 20, Pal.CREAM, true); if page.f.maps.has(p.id): TripsPage.word(stand, Vector2(14, 52), Trips.ui.has_map % int(Trips.data.map), 14, Pal.GOOD)
+		var b := Kit.flat(Color(0, 0, 0, 0), 8, Pal.GOLD_D); b.draw_center = false; stand.draw_style_box(b, Rect2(Vector2.ZERO, stand.size))
+		if not tall_: TripsPage.word(stand, Vector2(14, 30), p.name, 20, Pal.CREAM, true)
+		if page.f.maps.has(p.id): TripsPage.word(stand, Vector2(14, 30 if tall_ else 52), Trips.ui.has_map % int(Trips.data.map), 14, Pal.GOOD)
 
 
 ## A pet that can go: its picture and what it adds here.

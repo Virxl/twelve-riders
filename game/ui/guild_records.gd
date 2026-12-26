@@ -18,5 +18,10 @@ func refresh() -> void:
 	was = s; for c in get_children(): remove_child(c); c.queue_free()
 	visible = not all.is_empty(); var u := page.u; tooltip_text = u.rec_title
 	if g.sums.since > g.made_at + GuildState.DAY and int(g.sums.tasks) + int(g.sums.gifts) > 0: tooltip_text += "\n" + u.rec_since % GuildRecords.day(g.sums.since)        # a guild from before this was counted
+	if Phone.tall_:
+		var v := Kit.col(5); add_child(v); v.add_child(Kit.text(u.rec_title, 18, Pal.CREAM, "serif"))
+		for q: Array in all:
+			var row := Kit.row(8); v.add_child(row); row.add_child(GuildBits.wide(Kit.text(q[0], 15, Pal.MUTED))); row.add_child(Kit.text(q[1], 15, Pal.CREAM, "bold"))
+		PageBits.through(v); return
 	var h := HFlowContainer.new(); h.mouse_filter = MOUSE_FILTER_IGNORE; h.add_theme_constant_override("h_separation", 22); h.add_theme_constant_override("v_separation", 2); add_child(h)
 	for q: Array in all: h.add_child(GuildBits.pair(Kit.text(q[1], 16, Pal.CREAM, "bold"), Kit.text(q[0], 14, Pal.MUTED)))
